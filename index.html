@@ -125,7 +125,7 @@ details{margin-top:6px;font-size:14px}summary{cursor:pointer;color:var(--teal2);
 </head>
 <body>
 <header>
-  <h1 id="hTitle">نظام تسعير خدمات التنظيف</h1>
+  <h1 id="hTitle">دقيقة كلين</h1>
   <p>التسعير، العقود، المستودع، العمال، الاستلامات وصافي الربح <span id="sync"></span> <button id="inst" class="btn y sm" hidden>تثبيت التطبيق</button></p>
   <nav id="tabs">
     <button data-t="quotes" data-mgr>التسعير</button>
@@ -326,7 +326,7 @@ function render(){
   const mg=isMgr();if(!mg&&document.querySelector(`#tabs [data-t="${tab}"]`)?.hasAttribute('data-mgr')){tab='jobs';edit=null}
   const al=stockAlerts();
   document.querySelectorAll('#tabs button').forEach(b=>{b.hidden=!mg&&b.hasAttribute('data-mgr');b.classList.toggle('on',b.dataset.t===tab);if(b.dataset.t==='stock')b.innerHTML='المستودع'+(al.length?`<span class="dot">${al.length}</span>`:'')});
-  document.getElementById('hTitle').textContent=S.settings.company?S.settings.company+' — نظام التسعير':'نظام تسعير خدمات التنظيف';
+  document.getElementById('hTitle').textContent=S.settings.company||'دقيقة كلين';document.title=S.settings.company||'دقيقة كلين';
   const v={quotes:listOrEdit,contracts:listOrEdit,jobs:listOrEdit,cash:cashView,mats:matsView,stock:stockView,team:teamView,fixed:fixedView,report:reportView,settings:settingsView}[tab];
   app.classList.toggle('ro',!mg);
   app.innerHTML=alertBar(al)+v();
