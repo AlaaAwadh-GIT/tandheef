@@ -329,7 +329,7 @@ function render(){
   document.getElementById('hTitle').textContent=S.settings.company||'دقيقة كلين';document.title=S.settings.company||'دقيقة كلين';
   const v={quotes:listOrEdit,contracts:listOrEdit,jobs:listOrEdit,cash:cashView,mats:matsView,stock:stockView,team:teamView,fixed:fixedView,report:reportView,settings:settingsView}[tab];
   app.classList.toggle('ro',!mg);
-  app.innerHTML=alertBar(al)+v();
+  app.innerHTML=(conn.url?'':`<div class="alert"><b>التطبيق غير مربوط.</b> إذا وصلك رابط دعوة، انسخه والصقه هنا:<div class="row r-o" style="border:0;padding:6px 0 0"><div><input id="invPaste" dir="ltr" placeholder="https://…?api=…&key=…"></div><div></div><button class="btn sm" data-a="pastelink">ربط</button></div></div>`)+alertBar(al)+v();
   if(edit)updTicket();
 }
 function alertBar(al){if(!al.length||tab==='stock')return '';const out=al.filter(([m,s])=>s.big<=0);
@@ -736,6 +736,10 @@ app.addEventListener('click',async e=>{
   else if(a==='delcm'){if(!confirmTap(b))return;S.cash=S.cash.filter(x=>x.id!==b.dataset.id);save();render()}
   else if(a==='loadlog')loadLog();
   else if(a==='syncnow')sync();
+  else if(a==='pastelink'){const t=(document.getElementById('invPaste').value||'').trim();let api='',key='';
+    try{const u=new URL(t);api=u.searchParams.get('api')||'';key=u.searchParams.get('key')||''}catch(err){}
+    if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(api)||!key){toast('الرابط غير صحيح — انسخ رابط الدعوة كامل');return}
+    conn={url:api,key};since=0;base={};pend={};persist();toast('جاري الربط…');await sync();render()}
   else if(a==='link'){const url=document.getElementById('cUrl').value.trim(),key=document.getElementById('cKey').value.trim();
     if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)||!key){toast('أدخل رابط Apps Script الصحيح ورمز الدخول');return}
     conn={url,key};since=0;base={};pend={};persist();toast('جاري الربط…');await sync();render()}
