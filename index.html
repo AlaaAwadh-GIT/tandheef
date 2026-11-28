@@ -64,10 +64,13 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 .lt{grid-column:1/-1;font-size:13px;color:var(--mut)}
 .lt b{color:var(--ink);white-space:nowrap}
 @media(max-width:600px){
- .r-w{grid-template-columns:repeat(3,minmax(0,1fr)) auto}.r-w>.c1{grid-column:1/3}.r-w>.c2{grid-column:3/5}.r-w.noq>.c1{grid-column:1/-1}
+ .r-w,.r-w.noq{grid-template-columns:minmax(0,.8fr) minmax(0,.8fr) minmax(0,1.4fr) auto}.r-w>.c1{grid-column:1/3}.r-w>.c2{grid-column:3/5}.r-w.noq>.c1{grid-column:1/-1}
  .r-m{grid-template-columns:repeat(2,minmax(0,1fr)) auto}.r-m>.c1{grid-column:1/-1}
  .r-mat,.r-st{grid-template-columns:repeat(3,minmax(0,1fr))}.r-mat>.c1,.r-st>.c1{grid-column:1/3}.r-mat>.x,.r-st>.x{grid-row:1;grid-column:3;justify-self:end}
- .r-mc{grid-template-columns:repeat(3,minmax(0,1fr)) auto}.r-mc>.c1{grid-column:1/-1}
+ .r-mc{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) auto}
+ .r-o{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto}
+ header p .sub{display:none}
+ .kpi.wrap div{white-space:normal;font-size:15px}.r-mc>.c1{grid-column:1/-1}
  .r-stk{grid-template-columns:repeat(2,minmax(0,1fr))}.r-stk>.c1{grid-column:1/-1}}
 button{font:inherit;cursor:pointer}
 .btn{border:0;border-radius:10px;padding:10px 16px;min-height:44px;background:var(--teal);color:#fff;font-weight:500}
@@ -127,7 +130,7 @@ details{margin-top:6px;font-size:14px}summary{cursor:pointer;color:var(--teal2);
 <body>
 <header>
   <h1 id="hTitle">دقيقة كلين</h1>
-  <p>التسعير، العقود، المستودع، العمال، الاستلامات وصافي الربح <span id="sync"></span> <button id="inst" class="btn y sm" hidden>تثبيت التطبيق</button></p>
+  <p><span class="sub">التسعير، العقود، المستودع، العمال، الاستلامات وصافي الربح</span> <span id="sync"></span> <button id="inst" class="btn y sm" hidden>تثبيت التطبيق</button></p>
   <nav id="tabs">
     <button data-t="quotes" data-mgr>التسعير</button>
     <button data-t="contracts">العقود الشهرية</button>
@@ -180,6 +183,7 @@ function sample(){
 let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
 if(!S||!S.materials)S=sample();
 function migrate(){
+  (S.materials||[]).forEach(m=>{if(!m.sUnit&&U[m.pUnit]){const fct=U[BIG[U[m.pUnit].c]].f/U[m.pUnit].f;if(fct!==1){if(num(m.openQty))m.openQty=+(num(m.openQty)*fct).toFixed(4);if(num(m.minQty))m.minQty=+(num(m.minQty)*fct).toFixed(4)}m.sUnit=m.pUnit}});
   S.settings=Object.assign({company:'',currency:'ر.ي',currencies:[{code:'ر.س',rate:0},{code:'$',rate:0}],round:1000,overhead:10,profit:30,startDate:curYM()+'-01',wdpm:100,fixedInPrice:true},S.settings||{});
   COLLS.forEach(k=>S[k]=S[k]||[]);
   [...S.quotes,...S.jobs,...S.contracts].forEach(d=>{['workers','mats','machines','others'].forEach(k=>d[k]=d[k]||[])});
@@ -196,7 +200,7 @@ const money=(n,c)=>fmt(n)+' '+(c||cur());
 const byId=(a,id)=>a.find(x=>x.id===id);
 const matById=id=>byId(S.materials,id),roleById=id=>byId(S.roles,id),rcById=id=>byId(S.receivers,id),mcById=id=>byId(S.machines,id),stById=id=>byId(S.staff,id);
 const cpb=m=>{if(!m)return 0;const d=num(m.pQty)*(U[m.pUnit]?.f||1);return d>0?num(m.pPrice)/d:0};
-const bigOf=m=>BIG[U[m.pUnit].c];
+const bigOf=m=>(m.sUnit&&U[m.sUnit]&&U[m.pUnit]&&U[m.sUnit].c===U[m.pUnit].c)?m.sUnit:m.pUnit;
 const mDay=m=>{if(!m)return 0;const d=num(m.months)*(num(m.dpm)||26);return d>0?Math.max(0,num(m.price)-num(m.salvage))/d:0};
 const fixedMonthly=()=>sum(S.fixed.filter(f=>!f.archived),f=>num(f.amount));
 const fixedPerWD=()=>num(S.settings.wdpm)>0?fixedMonthly()/num(S.settings.wdpm):0;
@@ -481,7 +485,7 @@ function cashView(){const {L,B}=boxes();const mg=isMgr();
     <div class="bar"><button class="btn" data-a="addcm">تسجيل</button></div>
     ${S.cash.length?`<details><summary>آخر الحركات (${S.cash.length})</summary><table class="mini">${S.cash.slice().reverse().slice(0,60).map(c=>`<tr><td>${esc(c.date)}</td><td>${esc(c.type)}</td><td>${esc(rcById(c.from)?.name||'')}${c.type==='تسليم'?' ← ':''}${esc(rcById(c.to)?.name||'')}</td><td class="n">${money(num(c.amount),esc(c.currency||cur()))}</td><td>${esc(c.note||'')}</td><td>${mg?`<button class="x" data-a="delcm" data-id="${c.id}">×</button>`:''}</td></tr>`).join('')}</table></details>`:''}</div>
   <div class="card"><h3>كل المبالغ المستلمة من العملاء</h3>
-  ${pays.length?`<div class="scroll"><table class="mini"><thead><tr><th>التاريخ</th><th>العميل</th><th class="n">المبلغ</th><th>الطريقة</th><th>المستلم</th><th></th></tr></thead><tbody>${pays.slice(0,150).map(({p,d})=>`<tr><td>${esc(p.date)}</td><td>${esc(d.client||'')}</td><td class="n">${money(num(p.amount),esc(p.currency||cur()))}</td><td>${esc(p.method||'')}</td><td>${esc(rcById(p.receiverId)?.name||'—')}</td><td><button class="btn alt sm" data-a="rcpt2" data-k="${d.kind}" data-id="${d.id}" data-p="${p.id}">سند</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">تُسجَّل الدفعات من داخل كل عملية منفذة أو عقد</div>'}</div>
+  ${pays.length?`<div class="list">${pays.slice(0,150).map(({p,d})=>`<div class="it" style="cursor:default"><div><b>${esc(d.client||'')}</b><small>${esc(p.date)} · ${esc(p.method||'')} · المستلم: ${esc(rcById(p.receiverId)?.name||'—')}</small></div><div style="text-align:end;display:flex;gap:8px;align-items:center"><b class="num">${money(num(p.amount),esc(p.currency||cur()))}</b><button class="btn alt sm" data-a="rcpt2" data-k="${d.kind}" data-id="${d.id}" data-p="${p.id}">سند</button></div></div>`).join('')}</div>`:'<div class="empty">تُسجَّل الدفعات من داخل كل عملية منفذة أو عقد</div>'}</div>
   <div class="card"><h3>الأشخاص المستلمون للمبالغ<button class="btn y sm" data-a="addrc">+ شخص</button></h3>
   ${S.receivers.map((r,i)=>r.archived?`<div class="row r-rc arch"><div>${esc(r.name)} (مؤرشف)</div><button class="btn alt sm" data-a="unarch" data-l="receivers" data-i="${i}">استرجاع</button></div>`:`<div class="row r-rc"><div><label>الاسم</label><input value="${esc(r.name)}" data-rc="${i}" data-f="name"></div><button class="x" data-a="dl" data-l="receivers" data-i="${i}" aria-label="حذف">×</button></div>`).join('')||'<div class="empty">لا يوجد</div>'}</div>`;
 }
@@ -520,6 +524,7 @@ function stockView(){
   const al=stockAlerts();const mg=isMgr();const mo=(sel,empty)=>opts(S.materials,sel,empty);
   const rows=S.materials.map((m,i)=>{if(m.archived)return '';const s=stockOf(m),un=U[bigOf(m)].n;const st=s.big<=0?'<span class="st none">خلصت</span>':(s.min>0&&s.big<=s.min)?'<span class="st part">قربت تخلص</span>':'<span class="st full">متوفرة</span>';
     return `<div class="row r-stk"><div class="c1"><b>${esc(m.name||'بدون اسم')}</b> ${st}<div class="lt" style="margin-top:2px">الرصيد: <b class="${s.base<=0?'neg':''}">${fmt2(s.big)} ${un}</b>${mg?` · قيمته ${money(s.value)}`:''}<br>افتتاحي ${fmt2(s.open/s.f)} + مشتريات ${fmt2(s.purch/s.f)} − أعمال ${fmt2(s.usedJ/s.f)}${s.usedC?` − عقود ${fmt2(s.usedC/s.f)}`:''}${s.loss?` − فرق جرد ${fmt2(s.loss/s.f)}`:''}</div></div>
+      <div class="c1" style="display:flex;align-items:center;gap:8px"><label style="margin:0">عرض المستودع بـ</label><select data-su="${i}" style="width:auto;min-height:38px;padding:4px 8px">${unitOpts(U[m.pUnit].c,bigOf(m))}</select></div>
       <div><label>رصيد افتتاحي (${un})</label><input type="number" inputmode="decimal" min="0" value="${esc(m.openQty??'')}" data-m="${i}" data-f="openQty"></div>
       <div><label>نبّهني إذا وصل (${un})</label><input type="number" inputmode="decimal" min="0" value="${esc(m.minQty??'')}" data-m="${i}" data-f="minQty"></div></div>`}).join('');
   const pm=matById(F.p.matId),cm=matById(F.c.matId);
@@ -609,7 +614,7 @@ function reportView(){
   return `<div class="card"><h3>تقرير الشركة<select data-a="month" style="width:auto">${['all',...months.slice().reverse()].map(m=>`<option value="${m}"${m===rMonth?' selected':''}>${m==='all'?'من البداية ('+(months[0]||'')+')':m}</option>`).join('')}</select></h3>
   <p class="note">المصاريف الثابتة تُحسب لكل شهر من تاريخ بداية الشركة (من الإعدادات). العقود تُحسب لكل شهر تكون فيه سارية. المبالغ بالعملات الأخرى محوّلة بسعر الصرف المسجّل في كل دفعة.</p></div>
   <div class="kpis"><div class="kpi main"><small>صافي ربح الشركة (${mg.toFixed(1)}%)</small><div class="${T.net>=0?'pos':'neg'}">${money(T.net)}</div></div>
-  <div class="kpi"><small>الإيرادات</small><div>${money(T.rev)}</div></div><div class="kpi"><small>منها أعمال / عقود</small><div style="font-size:16px">${money(T.jr)} / ${money(T.cr)}</div></div>
+  <div class="kpi"><small>الإيرادات</small><div>${money(T.rev)}</div></div><div class="kpi wrap"><small>منها أعمال / عقود</small><div style="font-size:16px">${money(T.jr)} / ${money(T.cr)}</div></div>
   <div class="kpi"><small>التكاليف المباشرة</small><div>${money(T.cost)}</div></div><div class="kpi"><small>الربح قبل الثابتة</small><div>${money(T.gross)}</div></div><div class="kpi"><small>المصاريف الثابتة</small><div>${money(T.fixed)}</div></div></div>
   <div class="kpis"><div class="kpi"><small>الأجور</small><div>${money(T.w)}</div></div><div class="kpi"><small>المواد</small><div>${money(T.ma)}</div></div><div class="kpi"><small>استهلاك المكائن</small><div>${money(T.mc)}</div></div><div class="kpi"><small>مصاريف أخرى</small><div>${money(T.o)}</div></div></div>
   <div class="kpis"><div class="kpi"><small>المحصّل في الفترة</small><div class="pos">${money(paid)}</div></div><div class="kpi"><small>المتبقي على العملاء (الكل)</small><div class="${owe>0?'neg':''}">${money(owe)}</div></div><div class="kpi"><small>مشتريات مواد في الفترة</small><div>${money(purch)}</div></div><div class="kpi"><small>مصروفات من الصندوق</small><div>${money(exp)}</div></div></div>
@@ -705,7 +710,7 @@ app.addEventListener('click',async e=>{
   else if(a==='rcpt2'){const dd=coll(b.dataset.k).find(x=>x.id===b.dataset.id);const p=dd?.payments.find(x=>x.id===b.dataset.p);if(p)showReceipt(dd,p)}
   else if((a==='addp'||a==='half'||a==='rest'||a==='pmonth')&&d){const t=totals(d);const amt=a==='half'?Math.round(t.due/2):a==='rest'?Math.max(0,Math.round(t.remaining)):a==='pmonth'?t.price:0;
     d.payments.push(newPay(d,amt));save();render()}
-  else if(a==='addm'){S.materials.push({id:uid(),name:'',pQty:1,pUnit:'l',pPrice:0,openQty:0,minQty:0});save();render()}
+  else if(a==='addm'){S.materials.push({id:uid(),name:'',pQty:1,pUnit:'l',sUnit:'l',pPrice:0,openQty:0,minQty:0});save();render()}
   else if(a==='addmc'){S.machines.push({id:uid(),name:'',price:0,date:today(),months:24,dpm:26,salvage:0});save();render()}
   else if(a==='addr'){S.roles.push({id:uid(),name:'',wage:0});save();render()}
   else if(a==='addst'){const r=S.roles.find(x=>!x.archived);S.staff.push({id:uid(),name:'',roleId:r?.id||'',wage:r?.wage||0,phone:''});save();render()}
@@ -758,11 +763,13 @@ async function onField(e){
   const el=e.target;const f=el.dataset.f;const v=el.type==='checkbox'?el.checked:el.type==='number'?num(el.value):el.value;
   if(el.dataset.a==='month'){rMonth=el.value;render();return}
   if(el.dataset.st){S.settings[el.dataset.st]=v;save();if(e.type==='change')render();return}
+  if(el.dataset.su!=null){const m=S.materials[+el.dataset.su];const old=bigOf(m);const fct=U[old].f/U[el.value].f;if(num(m.openQty))m.openQty=+(num(m.openQty)*fct).toFixed(4);if(num(m.minQty))m.minQty=+(num(m.minQty)*fct).toFixed(4);m.sUnit=el.value;save();render();return}
   if(el.dataset.cur!=null){S.settings.currencies[+el.dataset.cur][f]=v;save();if(e.type==='change')render();return}
   if(el.dataset.fm){const fm=F[el.dataset.fm];fm[f]=el.type==='checkbox'?el.checked:el.value;
     if(f==='matId'){const m=matById(el.value);if(m&&el.dataset.fm==='p')fm.unit=m.pUnit;render()}
     if(el.dataset.fm==='cm'&&f==='type')render();return}
-  for(const k in LISTS){if(el.dataset[k]!=null){const o=S[LISTS[k]][+el.dataset[k]];o[f]=v;
+  for(const k in LISTS){if(el.dataset[k]!=null){const o=S[LISTS[k]][+el.dataset[k]];const oldSU=k==='m'?bigOf(o):null;o[f]=v;
+    if(k==='m'&&f==='pUnit'&&U[v]){if(U[oldSU]&&U[oldSU].c===U[v].c){const fct=U[oldSU].f/U[v].f;if(num(o.openQty))o.openQty=+(num(o.openQty)*fct).toFixed(4);if(num(o.minQty))o.minQty=+(num(o.minQty)*fct).toFixed(4)}o.sUnit=v}
     if(k==='sf'&&f==='roleId'){const r=roleById(v);if(r&&!num(o.wage))o.wage=r.wage}
     save();if(k==='m'){const c=document.getElementById('mc'+el.dataset.m);if(c)c.innerHTML=matCostText(o);if((f==='minQty'||f==='openQty'||f==='pUnit')&&e.type==='change')render()}
     if(k==='mc'){const c=document.getElementById('mcc'+el.dataset.mc);if(c)c.innerHTML=mcText(o)}
