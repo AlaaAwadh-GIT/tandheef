@@ -221,7 +221,7 @@ const cpb=m=>{if(!m)return 0;const d=num(m.pQty)*(U[m.pUnit]?.f||1);return d>0?n
 const bigOf=m=>(m.sUnit&&U[m.sUnit]&&U[m.pUnit]&&U[m.sUnit].c===U[m.pUnit].c)?m.sUnit:m.pUnit;
 const mMonthly=m=>num(m.months)>0?Math.max(0,num(m.price)-num(m.salvage))/num(m.months):0;
 const mElapsed=m=>m&&m.date?Math.max(0,(Date.now()-new Date(m.date))/2629800000):0;
-function mAvgUse(m){const est=num(m.dpm)||4,u=mcUsage(m).days,el=mElapsed(m);if(!u)return {v:est,src:'est'};if(el<1)return {v:Math.max(est,u),src:'first'};return {v:Math.max(u/el,0.5),src:'actual'}}
+function mAvgUse(m){const est=num(m.dpm)||4,us=mcUsage(m),u=us.days,act=Object.keys(us.byMonth).filter(k=>us.byMonth[k]>0);if(!u)return {v:est,src:'est'};if(act.length===1&&act[0]>=curYM())return {v:Math.max(est,u),src:'first'};const done=act.filter(k=>k<curYM());const dd=sum(done,k=>us.byMonth[k]);return {v:Math.max(done.length?dd/done.length:u/act.length,0.5),src:'actual',n:done.length||act.length}}
 const mDay=m=>{if(!m)return 0;const mm=mMonthly(m);return mm>0?mm/mAvgUse(m).v:0};
 const fixedMonthly=()=>sum(S.fixed.filter(f=>!f.archived),f=>num(f.amount));
 const fixedPerWD=()=>num(S.settings.wdpm)>0?fixedMonthly()/num(S.settings.wdpm):0;
@@ -545,15 +545,15 @@ function mcText0(m){const d=mDay(m);if(!d)return 'أدخل السعر وعمر �
   const el=mElapsed(m);const left=Math.max(0,num(m.months)-el);const u=mcUsage(m),used=u.days;const av=mAvgUse(m);
   const book=Math.max(num(m.salvage),num(m.price)-(num(m.price)-num(m.salvage))*Math.min(1,el/num(m.months)));
   return `تكلفة المكينة بالشهر: <b>${money(mMonthly(m))}</b> (${fmt(num(m.price)-num(m.salvage))} ÷ ${fmt2(num(m.months))} شهر)
-  <br>متوسط الاستخدام: <b>${fmt2(av.v)} يوم/شهر</b> ${av.src==='actual'?'(من استخدامها الفعلي)':av.src==='first'?'(أول شهر — من تقديرك أو الفعلي أيهما أكثر)':'(تقديرك — لسه ما اشتغلت)'}
+  <br>متوسط الاستخدام: <b>${fmt2(av.v)} يوم/شهر</b> ${av.src==='actual'?'(من الأشهر اللي اشتغلت فيها فعلاً: '+av.n+' شهر — الأشهر الفاضية ما تنحسب)':av.src==='first'?'(أول شهر — من تقديرك أو الفعلي أيهما أكثر)':'(تقديرك — لسه ما اشتغلت)'}
   <br>= تكلفة يوم الاستخدام: <b>${money(d)}</b> (${fmt(mMonthly(m))} ÷ ${fmt2(av.v)})
   <br>مضى ${el.toFixed(1)} شهر، باقي ${left.toFixed(1)} · قيمتها الآن تقريباً <b>${money(book)}</b>
   <div style="margin-top:6px">🔧 اشتغلت <b>${u.times} مرة</b> (${fmt2(u.days)} يوم) · هذا الشهر: <b>${u.monthTimes} مرة</b> (${fmt2(u.monthDays)} يوم)${u.times?``:''}</div>
   ${u.log.length?`<details><summary>سجل استخدام المكينة</summary><table class="mini">${u.log.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="n">${fmt2(r[2])} يوم</td></tr>`).join('')}</table></details>`:''}`}
-function mcUsage(m){const log=[];let times=0,days=0,monthTimes=0,monthDays=0;const cm=curYM();
-  S.jobs.forEach(j=>j.machines.filter(l=>l.machId===m.id&&num(l.days)>0).forEach(l=>{times++;days+=num(l.days);if(ym(j.date)===cm){monthTimes++;monthDays+=num(l.days)}log.push([j.date||'',(j.invNo?'عمل '+pad3(j.invNo)+' · ':'')+(j.client||''),num(l.days)])}));
-  S.contracts.forEach(c=>{const ms=cMonths(c);c.machines.filter(l=>l.machId===m.id&&num(l.days)>0).forEach(l=>{ms.forEach(mo=>{times++;days+=num(l.days);if(mo===cm){monthTimes++;monthDays+=num(l.days)}log.push([mo,'عقد · '+(c.client||''),num(l.days)])})})});
-  log.sort((a,b)=>b[0].localeCompare(a[0]));return {times,days,monthTimes,monthDays,log}}
+function mcUsage(m){const log=[];let times=0,days=0,monthTimes=0,monthDays=0;const cm=curYM();const byMonth={};
+  S.jobs.forEach(j=>j.machines.filter(l=>l.machId===m.id&&num(l.days)>0).forEach(l=>{times++;days+=num(l.days);byMonth[ym(j.date)]=(byMonth[ym(j.date)]||0)+num(l.days);if(ym(j.date)===cm){monthTimes++;monthDays+=num(l.days)}log.push([j.date||'',(j.invNo?'عمل '+pad3(j.invNo)+' · ':'')+(j.client||''),num(l.days)])}));
+  S.contracts.forEach(c=>{const ms=cMonths(c);c.machines.filter(l=>l.machId===m.id&&num(l.days)>0).forEach(l=>{ms.forEach(mo=>{times++;days+=num(l.days);byMonth[mo]=(byMonth[mo]||0)+num(l.days);if(mo===cm){monthTimes++;monthDays+=num(l.days)}log.push([mo,'عقد · '+(c.client||''),num(l.days)])})})});
+  log.sort((a,b)=>b[0].localeCompare(a[0]));return {times,days,monthTimes,monthDays,log,byMonth}}
 
 /* ---------- stock ---------- */
 function stockView(){
