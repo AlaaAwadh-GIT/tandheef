@@ -195,7 +195,7 @@ const curList=()=>[cur(),...(S.settings.currencies||[]).map(c=>c.code).filter(Bo
 const rateOf=c=>!c||c===cur()?1:num((S.settings.currencies||[]).find(x=>x.code===c)?.rate);
 const pBase=p=>num(p.amount)*(!p.currency||p.currency===cur()?1:(num(p.rate)||rateOf(p.currency)));
 const fmt=n=>Math.round(n).toLocaleString('en-US');
-const fmt2=n=>Math.abs(n)<100?(+n.toFixed(2)).toLocaleString('en-US'):fmt(n);
+const fmt2=n=>Math.abs(n)<1&&n!==0?String(+n.toPrecision(2)):Math.abs(n)<100?(+n.toFixed(2)).toLocaleString("en-US"):fmt(n);
 const money=(n,c)=>fmt(n)+' '+(c||cur());
 const byId=(a,id)=>a.find(x=>x.id===id);
 const matById=id=>byId(S.materials,id),roleById=id=>byId(S.roles,id),rcById=id=>byId(S.receivers,id),mcById=id=>byId(S.machines,id),stById=id=>byId(S.staff,id);
