@@ -194,10 +194,11 @@ function migrate(){
 const pad3=n=>String(n).padStart(3,'0');
 const invNo=d=>d.invNo?pad3(d.invNo):'—';
 const rcNo=p=>p.seq?pad3(p.seq):(p.no||'—');
-const nextInv=()=>Math.max(0,...[...S.jobs,...S.contracts].map(d=>num(d.invNo)))+1;
+const nextInv=k=>Math.max(0,...(k==='contract'?S.contracts:S.jobs).map(d=>num(d.invNo)))+1;
 const nextRc=()=>Math.max(0,...[...S.jobs,...S.contracts].flatMap(d=>(d.payments||[]).map(p=>num(p.seq))))+1;
 function numberAll(){const key=d=>(d.date||d.start||'')+'|'+d.id;
-  [...S.jobs,...S.contracts].filter(d=>!d.invNo).sort((a,b)=>key(a)<key(b)?-1:1).forEach(d=>{d.invNo=nextInv()});
+  if(S.settings&&!S.settings.seq2){[...S.jobs,...S.contracts].forEach(d=>delete d.invNo);S.settings.seq2=true}
+  [S.jobs,S.contracts].forEach(arr=>arr.filter(d=>!d.invNo).sort((a,b)=>key(a)<key(b)?-1:1).forEach(d=>{d.invNo=nextInv(d.kind)}));
   [...S.jobs,...S.contracts].flatMap(d=>(d.payments||[])).filter(p=>!p.seq).sort((a,b)=>((a.date||'')+a.id)<((b.date||'')+b.id)?-1:1).forEach(p=>{p.seq=nextRc()})}
 migrate();
 const cur=()=>S.settings.currency||'';
@@ -411,7 +412,7 @@ function editor(){
     ${S.receivers.length?'':'<p class="note">أضف أسماء المستلمين من تبويب «الاستلامات والصندوق».</p>'}</div>`;
   return `<div class="bar" style="margin-bottom:12px"><button class="btn alt sm" data-a="back">→ رجوع للقائمة</button></div>
   <div class="grid"><div>
-  <div class="card"><h3>${isQ?'عرض سعر':isJ?'عملية منفذة':'عقد شهري'}${isQ?'':`<span class="st full">فاتورة رقم ${invNo(d)}</span>`}</h3><div class="row r-f" style="border:0;padding:0">${head.join('')}</div></div>
+  <div class="card"><h3>${isQ?'عرض سعر':isJ?'عملية منفذة':'عقد شهري'}${isQ?'':`<span class="st full">${isJ?'عمل منفذ':'عقد'} رقم ${invNo(d)}</span>`}</h3><div class="row r-f" style="border:0;padding:0">${head.join('')}</div></div>
   <div class="card"><h3>العمال${isC?' (لكل شهر)':''}<button class="btn alt sm" data-a="add" data-s="workers">+ إضافة</button></h3>${W||'<div class="empty">أضف العمال</div>'}
     ${!isQ&&!S.staff.length?'<p class="note">تقدر تسجّل العمال بأسمائهم من تبويب «العمال» عشان تتابع حضورهم وأجورهم.</p>':''}</div>
   <div class="card"><h3>المواد ${isQ?'المتوقعة':isJ?'المستخدمة فعلياً':'(استهلاك شهري)'}<button class="btn alt sm" data-a="add" data-s="mats">+ إضافة</button></h3>${M||'<div class="empty">أضف المواد</div>'}
@@ -692,9 +693,9 @@ function confirmTap(btn){if(btn.classList.contains('sure'))return true;btn.class
 async function copyText(txt,ok){try{await navigator.clipboard.writeText(txt);toast(ok)}catch(err){const b=document.getElementById('bk');if(b){b.value=txt;toast('انسخ النص من المربع يدوياً')}else toast('النسخ غير متاح هنا')}}
 function newPay(d,amt){const id=uid();return {id,seq:nextRc(),date:today(),month:d.kind==='contract'?curYM():undefined,amount:amt,currency:cur(),rate:1,method:'كاش',receiverId:S.receivers.find(r=>!r.archived)?.id||'',note:''}}
 function newDoc(k){const r=S.roles.find(x=>!x.archived);const n={id:uid(),kind:k,client:'',notes:'',workers:r?[{roleId:r.id,count:1,days:k==='contract'?26:1,wage:r.wage}]:[],mats:[],machines:[],others:[{label:'مواصلات',amount:0}]};
-  if(k==='job'){n.date=today();n.price=0;n.discount=0;n.payments=[];n.invNo=nextInv()}else{n.overhead=S.settings.overhead;n.profit=S.settings.profit}
+  if(k==='job'){n.date=today();n.price=0;n.discount=0;n.payments=[];n.invNo=nextInv(k)}else{n.overhead=S.settings.overhead;n.profit=S.settings.profit}
   if(k==='quote'){n.date=today();n.mode='cost';n.finalPrice=0}
-  if(k==='contract'){n.start=today();n.end='';n.fee=0;n.discount=0;n.payments=[];n.invNo=nextInv()}
+  if(k==='contract'){n.start=today();n.end='';n.fee=0;n.discount=0;n.payments=[];n.invNo=nextInv(k)}
   coll(k).push(n);return n}
 function openDoc(k,id){tab=KTAB[k];edit={kind:k,id};try{history.replaceState(null,'','#'+tab)}catch(e){}render();window.scrollTo(0,0)}
 document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.t)});
@@ -708,9 +709,9 @@ app.addEventListener('click',async e=>{
   else if(a==='addo'&&d){d.others.push({label:b.dataset.l==='أخرى'?'':b.dataset.l,amount:0});save();render()}
   else if(a==='del'&&d){if(!confirmTap(b))return;d[b.dataset.s].splice(+b.dataset.i,1);save();render()}
   else if(a==='deldoc'&&d){if(!confirmTap(b))return;const arr=coll(d.kind);arr.splice(arr.indexOf(d),1);edit=null;save();render();toast('تم الحذف')}
-  else if((a==='tojob'||a==='toc')&&d){const t=totals(d);const j=JSON.parse(JSON.stringify(d));j.id=uid();j.quoteId=d.id;j.payments=[];j.discount=0;j.invNo=nextInv();
-    if(a==='tojob'){j.kind='job';j.price=t.price;['overhead','profit','finalPrice','mode','rate','hrate','area','hours'].forEach(k=>delete j[k]);j.mats.forEach(l=>l.cpb=cpb(matById(l.matId)));j.machines.forEach(l=>l.cpd=mDay(mcById(l.machId)))}
-    else{j.kind='contract';j.start=today();j.end='';j.fee=t.price;delete j.date;['finalPrice','mode','rate','hrate'].forEach(k=>delete j[k])}
+  else if((a==='tojob'||a==='toc')&&d){const t=totals(d);const j=JSON.parse(JSON.stringify(d));j.id=uid();j.quoteId=d.id;j.payments=[];j.discount=0;
+    if(a==='tojob'){j.kind='job';j.invNo=nextInv('job');j.price=t.price;['overhead','profit','finalPrice','mode','rate','hrate','area','hours'].forEach(k=>delete j[k]);j.mats.forEach(l=>l.cpb=cpb(matById(l.matId)));j.machines.forEach(l=>l.cpd=mDay(mcById(l.machId)))}
+    else{j.kind='contract';j.invNo=nextInv('contract');j.start=today();j.end='';j.fee=t.price;delete j.date;['finalPrice','mode','rate','hrate'].forEach(k=>delete j[k])}
     coll(j.kind).push(j);S.isSample=false;save();openDoc(j.kind,j.id);toast(a==='tojob'?'عدّل الكميات والأجور حسب الفعلي':'عدّل الأيام والكميات لتكون لكل شهر')}
   else if(a==='dup'&&d){const q=JSON.parse(JSON.stringify(d));Object.assign(q,{id:uid(),kind:'quote',client:(d.client||'')+' (نسخة)',date:today(),finalPrice:0,mode:d.mode||'cost'});if(q.overhead==null){q.overhead=S.settings.overhead;q.profit=S.settings.profit}
     ['price','quoteId','payments','discount','invNo'].forEach(k=>delete q[k]);q.mats.forEach(l=>delete l.cpb);q.machines.forEach(l=>delete l.cpd);q.workers.forEach(l=>l.staffId='');S.quotes.push(q);save();openDoc('quote',q.id)}
