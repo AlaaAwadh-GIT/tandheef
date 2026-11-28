@@ -201,8 +201,8 @@ const invNo=d=>d.invNo?pad3(d.invNo):'—';
 const rcNo=p=>p.seq?pad3(p.seq):(p.no||'—');
 const nextInv=k=>Math.max(0,...(k==='contract'?S.contracts:k==='quote'?S.quotes:S.jobs).map(d=>num(d.invNo)))+1;
 const nextRc=()=>Math.max(0,...[...S.jobs,...S.contracts].flatMap(d=>(d.payments||[]).map(p=>num(p.seq))))+1;
-function nextCode(list,P){return P+String(Math.max(0,...list.map(x=>+String(x.code||'').replace(/\D/g,'')||0))+1).padStart(3,'0')}
-function codeAll(){[[S.materials,'M'],[S.machines,'R']].forEach(([L,P])=>L.filter(x=>!x.code).forEach(x=>{x.code=nextCode(L,P)}))}
+function nextCode(list,P){return P+String(Math.max(0,...list.map(x=>+String(x.code||'').replace(/\D/g,'')||0))+1)}
+function codeAll(){if(S.settings&&!S.settings.code2){[[S.materials,'M'],[S.machines,'R']].forEach(([L,P])=>L.forEach(x=>{const d=String(x.code||'').replace(/\D/g,'');if(d)x.code=P+(+d)}));S.settings.code2=true}[[S.materials,'M'],[S.machines,'R']].forEach(([L,P])=>L.filter(x=>!x.code).forEach(x=>{x.code=nextCode(L,P)}))}
 function numberAll(){codeAll();const key=d=>(d.date||d.start||'')+'|'+d.id;
   if(S.settings&&!S.settings.seq2){[...S.jobs,...S.contracts].forEach(d=>delete d.invNo);S.settings.seq2=true}
   [S.quotes,S.jobs,S.contracts].forEach(arr=>arr.filter(d=>!d.invNo).sort((a,b)=>key(a)<key(b)?-1:1).forEach(d=>{d.invNo=nextInv(d.kind)}));
