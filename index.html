@@ -53,6 +53,7 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 .r-m{grid-template-columns:minmax(0,.9fr) minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto}
 .code{display:flex;align-items:stretch;direction:ltr}.code span{display:flex;align-items:center;padding:0 8px;border:1px solid var(--line);border-right:0;border-radius:9px 0 0 9px;background:var(--teal);color:#fff;font-weight:700}.code input{border-radius:0 9px 9px 0;direction:ltr;text-align:left}
 .nm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:8px}
+.codero{min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:9px;background:var(--teal);color:#fff;font-weight:700;font-size:17px;direction:ltr;user-select:all}
 .codeb{display:inline-block;font-size:14px;font-weight:700;color:#fff;background:var(--teal);border-radius:6px;padding:1px 8px;margin-inline-start:6px;direction:ltr;user-select:all}
 .r-o{grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto}
 .r-mat{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr) auto}
@@ -200,7 +201,9 @@ const invNo=d=>d.invNo?pad3(d.invNo):'—';
 const rcNo=p=>p.seq?pad3(p.seq):(p.no||'—');
 const nextInv=k=>Math.max(0,...(k==='contract'?S.contracts:k==='quote'?S.quotes:S.jobs).map(d=>num(d.invNo)))+1;
 const nextRc=()=>Math.max(0,...[...S.jobs,...S.contracts].flatMap(d=>(d.payments||[]).map(p=>num(p.seq))))+1;
-function numberAll(){const key=d=>(d.date||d.start||'')+'|'+d.id;
+function nextCode(list,P){return P+String(Math.max(0,...list.map(x=>+String(x.code||'').replace(/\D/g,'')||0))+1).padStart(3,'0')}
+function codeAll(){[[S.materials,'M'],[S.machines,'R']].forEach(([L,P])=>L.filter(x=>!x.code).forEach(x=>{x.code=nextCode(L,P)}))}
+function numberAll(){codeAll();const key=d=>(d.date||d.start||'')+'|'+d.id;
   if(S.settings&&!S.settings.seq2){[...S.jobs,...S.contracts].forEach(d=>delete d.invNo);S.settings.seq2=true}
   [S.quotes,S.jobs,S.contracts].forEach(arr=>arr.filter(d=>!d.invNo).sort((a,b)=>key(a)<key(b)?-1:1).forEach(d=>{d.invNo=nextInv(d.kind)}));
   [...S.jobs,...S.contracts].flatMap(d=>(d.payments||[])).filter(p=>!p.seq).sort((a,b)=>((a.date||'')+a.id)<((b.date||'')+b.id)?-1:1).forEach(p=>{p.seq=nextRc()})}
@@ -513,7 +516,7 @@ function cashView(){const {L,B}=boxes();const mg=isMgr();
 /* ---------- materials & machines ---------- */
 function archRow(label,list,i){return `<div class="row r-rc arch"><div>${esc(label||'بدون اسم')} (مؤرشف)</div><button class="btn alt sm" data-a="unarch" data-l="${list}" data-i="${i}">استرجاع</button></div>`}
 function matsView(){
-  const R=S.materials.map((m,i)=>m.archived?archRow(m.name,'materials',i):`<div class="row r-mat"><div class="c1 nm"><div><label>كود المادة</label><div class="code"><span>M</span><input inputmode="numeric" value="${esc((m.code||'').replace(/^M/i,''))}" data-m="${i}" data-f="codeNum" placeholder="رقم"></div></div><div><label>اسم المادة</label><input value="${esc(m.name)}" data-m="${i}" data-f="name"></div></div>
+  const R=S.materials.map((m,i)=>m.archived?archRow(m.name,'materials',i):`<div class="row r-mat"><div class="c1 nm"><div><label>كود المادة</label><div class="codero">${esc(m.code||'—')}</div></div><div><label>اسم المادة</label><input value="${esc(m.name)}" data-m="${i}" data-f="name"></div></div>
     <div><label>حجم العبوة</label><input type="number" inputmode="decimal" min="0" value="${esc(m.pQty)}" data-m="${i}" data-f="pQty"></div>
     <div><label>الوحدة</label><select data-m="${i}" data-f="pUnit">${Object.entries(U).map(([k,u])=>`<option value="${k}"${k===m.pUnit?' selected':''}>${u.n}</option>`).join('')}</select></div>
     <div><label>سعر العبوة</label><input type="number" inputmode="decimal" min="0" value="${esc(m.pPrice)}" data-m="${i}" data-f="pPrice"></div>
@@ -522,7 +525,7 @@ function matsView(){
   <p class="note">سجّل كل مادة كما تشتريها (مثلاً عبوة 4 لتر بـ 9000). يتحدّث السعر تلقائياً عند تسجيل مشتريات جديدة في المستودع. المادة المستخدمة سابقاً تُؤرشف بدل ما تنحذف، عشان ما تخرب الحسابات القديمة.</p>${R||'<div class="empty">لا توجد مواد</div>'}</div>
   <div class="card"><h3>المكائن والمعدات<button class="btn y" data-a="addmc">+ مكينة</button></h3>
   <p class="note">سعر الشراء ÷ (عمر الاستهلاك بالأشهر × أيام الشغل بالشهر) = تكلفة استهلاك المكينة لكل يوم، وتنضاف على أي خدمة تستخدمها فيها.</p>
-  ${S.machines.map((m,i)=>m.archived?archRow(m.name,'machines',i):`<div class="row r-mc"><div class="c1 nm"><div><label>كود المكينة</label>${codeBox('R',m.code,`data-mc="${i}" data-f="codeNum"`)}</div><div><label>اسم المكينة</label><input value="${esc(m.name)}" data-mc="${i}" data-f="name"></div></div>
+  ${S.machines.map((m,i)=>m.archived?archRow(m.name,'machines',i):`<div class="row r-mc"><div class="c1 nm"><div><label>كود المكينة</label><div class="codero">${esc(m.code||'—')}</div></div><div><label>اسم المكينة</label><input value="${esc(m.name)}" data-mc="${i}" data-f="name"></div></div>
     <div><label>سعر الشراء</label><input type="number" inputmode="decimal" min="0" value="${esc(m.price)}" data-mc="${i}" data-f="price"></div>
     <div><label>العمر (شهر)</label><input type="number" inputmode="decimal" min="1" value="${esc(m.months)}" data-mc="${i}" data-f="months"></div>
     <div><label>أيام شغل/شهر</label><input type="number" inputmode="decimal" min="1" max="31" value="${esc(m.dpm)}" data-mc="${i}" data-f="dpm"></div>
@@ -733,8 +736,8 @@ app.addEventListener('click',async e=>{
   else if(a==='rcpt2'){const dd=coll(b.dataset.k).find(x=>x.id===b.dataset.id);const p=dd?.payments.find(x=>x.id===b.dataset.p);if(p)showReceipt(dd,p)}
   else if((a==='addp'||a==='half'||a==='rest'||a==='pmonth')&&d){const t=totals(d);const amt=a==='half'?Math.round(t.due/2):a==='rest'?Math.max(0,Math.round(t.remaining)):a==='pmonth'?t.price:0;
     d.payments.push(newPay(d,amt));save();render()}
-  else if(a==='addm'){S.materials.push({id:uid(),name:'',pQty:1,pUnit:'l',sUnit:'l',pPrice:0,openQty:0,minQty:0});save();render()}
-  else if(a==='addmc'){S.machines.push({id:uid(),name:'',price:0,date:today(),months:24,dpm:26,salvage:0});save();render()}
+  else if(a==='addm'){S.materials.push({id:uid(),code:nextCode(S.materials,'M'),name:'',pQty:1,pUnit:'l',sUnit:'l',pPrice:0,openQty:0,minQty:0});save();render()}
+  else if(a==='addmc'){S.machines.push({id:uid(),code:nextCode(S.machines,'R'),name:'',price:0,date:today(),months:24,dpm:26,salvage:0});save();render()}
   else if(a==='addr'){S.roles.push({id:uid(),name:'',wage:0});save();render()}
   else if(a==='addst'){const r=S.roles.find(x=>!x.archived);S.staff.push({id:uid(),name:'',roleId:r?.id||'',wage:r?.wage||0,phone:''});save();render()}
   else if(a==='addrc'){S.receivers.push({id:uid(),name:''});save();render()}
