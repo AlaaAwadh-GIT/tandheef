@@ -182,7 +182,7 @@ function sample(){
     mats:[{matId:mats[0].id,qty:1.5,unit:'l'},{matId:mats[2].id,qty:500,unit:'ml'},{matId:mats[6].id,qty:10,unit:'pc'}],
     machines:[],others:[{label:'مواصلات',amount:6000},{label:'وجبات',amount:4500}],overhead:10,profit:30,finalPrice:0};
   return {settings:{},materials:mats,roles,staff:[{id:uid(),name:'عامل 1',roleId:roles[0].id,wage:8000,phone:''},{id:uid(),name:'المشرف',roleId:roles[1].id,wage:12000,phone:''}],
-    machines:[{id:uid(),name:'مكينة غسيل سجاد',price:450000,date:today(),months:24,dpm:26,salvage:0}],receivers:[{id:uid(),name:'المدير'}],
+    machines:[{id:uid(),name:'مكينة غسيل سجاد',price:450000,date:today(),life:300,salvage:0}],receivers:[{id:uid(),name:'المدير'}],
     fixed:[{id:uid(),name:'إيجار المكتب / المخزن',amount:100000},{id:uid(),name:'اتصالات وإنترنت',amount:15000}],quotes:[q],isSample:true};
 }
 let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
@@ -194,6 +194,7 @@ function migrate(){
   COLLS.forEach(k=>S[k]=S[k]||[]);
   [...S.quotes,...S.jobs,...S.contracts].forEach(d=>{['workers','mats','machines','others'].forEach(k=>d[k]=d[k]||[])});
   [...S.jobs,...S.contracts].forEach(d=>{d.payments=d.payments||[];d.payments.forEach(p=>{if(!p.id)p.id=uid()})});
+  [...S.quotes,...S.jobs,...S.contracts].forEach(d=>(d.machines||[]).forEach(l=>{if(l.uses==null){l.uses=num(l.days)||1;delete l.days}delete l.cpd}));
   if(typeof numberAll==='function')numberAll();
 }
 const pad3=n=>String(n).padStart(3,'0');
@@ -219,10 +220,7 @@ const byId=(a,id)=>a.find(x=>x.id===id);
 const matById=id=>byId(S.materials,id),roleById=id=>byId(S.roles,id),rcById=id=>byId(S.receivers,id),mcById=id=>byId(S.machines,id),stById=id=>byId(S.staff,id);
 const cpb=m=>{if(!m)return 0;const d=num(m.pQty)*(U[m.pUnit]?.f||1);return d>0?num(m.pPrice)/d:0};
 const bigOf=m=>(m.sUnit&&U[m.sUnit]&&U[m.pUnit]&&U[m.sUnit].c===U[m.pUnit].c)?m.sUnit:m.pUnit;
-const mMonthly=m=>num(m.months)>0?Math.max(0,num(m.price)-num(m.salvage))/num(m.months):0;
-const mElapsed=m=>m&&m.date?Math.max(0,(Date.now()-new Date(m.date))/2629800000):0;
-function mAvgUse(m){const est=4,us=mcUsage(m),u=us.days,act=Object.keys(us.byMonth).filter(k=>us.byMonth[k]>0);if(!u)return {v:est,src:'est'};if(act.length===1&&act[0]>=curYM())return {v:Math.max(est,u),src:'first'};const done=act.filter(k=>k<curYM());const dd=sum(done,k=>us.byMonth[k]);return {v:Math.max(done.length?dd/done.length:u/act.length,0.5),src:'actual',n:done.length||act.length}}
-const mDay=m=>{if(!m)return 0;const mm=mMonthly(m);return mm>0?mm/mAvgUse(m).v:0};
+const mDay=m=>{if(!m)return 0;const n=num(m.life);return n>0?Math.max(0,num(m.price)-num(m.salvage))/n:0};
 const fixedMonthly=()=>sum(S.fixed.filter(f=>!f.archived),f=>num(f.amount));
 const fixedPerWD=()=>num(S.settings.wdpm)>0?fixedMonthly()/num(S.settings.wdpm):0;
 const coll=k=>k==='quote'?S.quotes:k==='job'?S.jobs:S.contracts;
@@ -279,7 +277,7 @@ const badge=x=>x&&x.code?`<span class="codeb">${esc(x.code)}</span>`:'';
 function findByCode(t,list){const d=digits(t);if(!d)return {m:null,unique:false};const live=(list||S.materials).filter(m=>!m.archived&&m.code);
   const ex=live.find(m=>digits(m.code)===d)||live.find(m=>+digits(m.code)===+d);const longer=live.some(m=>digits(m.code)!==d&&digits(m.code).startsWith(d));return {m:ex||null,unique:!!ex&&!longer}}
 function lineMat(d,l){const c=(d.kind==='job'&&l.cpb!=null)?num(l.cpb):cpb(matById(l.matId));return num(l.qty)*(U[l.unit]?.f||1)*c}
-function lineMc(d,l){return num(l.days)*((d.kind==='job'&&l.cpd!=null)?num(l.cpd):mDay(mcById(l.machId)))}
+function lineMc(d,l){return num(l.uses)*((d.kind==='job'&&l.cpu!=null)?num(l.cpu):mDay(mcById(l.machId)))}
 function totals(d){
   const w=sum(d.workers,l=>num(l.count)*num(l.days)*num(l.wage));
   const ma=sum(d.mats,l=>lineMat(d,l)),mc=sum(d.machines,l=>lineMc(d,l)),o=sum(d.others,l=>num(l.amount));
@@ -397,7 +395,7 @@ function editor(){
     <div><label>الوحدة</label><select data-s="mats" data-i="${i}" data-f="unit">${unitOpts(cat,l.unit)}</select></div>
     <button class="x" data-a="del" data-s="mats" data-i="${i}" aria-label="حذف">×</button><div class="lt" id="lm${i}"></div></div>`}).join('');
   const MC=d.machines.map((l,i)=>`<div class="row r-mu"><div class="c0"><label>كود المكينة</label>${codeBox('R',mcById(l.machId)?.code,`data-s="machines" data-i="${i}" data-f="code"`)}</div><div class="c1"><label>المكينة</label><select data-s="machines" data-i="${i}" data-f="machId">${opts(S.machines,l.machId,'— اختر —')}</select></div>
-    <div><label>${isC?'أيام بالشهر':'أيام الاستخدام'}</label><input type="number" inputmode="decimal" min="0" step="0.5" value="${esc(l.days)}" data-s="machines" data-i="${i}" data-f="days"></div>
+    <div><label>${isC?'عدد مرات الاستخدام بالشهر':'عدد مرات الاستخدام'}</label><input type="number" inputmode="numeric" min="0" step="1" value="${esc(l.uses)}" data-s="machines" data-i="${i}" data-f="uses"></div>
     <button class="x" data-a="del" data-s="machines" data-i="${i}" aria-label="حذف">×</button><div class="lt" id="lc${i}"></div></div>`).join('');
   const O=d.others.map((l,i)=>`<div class="row r-o"><div><label>البند</label><input value="${esc(l.label)}" data-s="others" data-i="${i}" data-f="label"></div>
     <div><label>${isC?'المبلغ بالشهر':'المبلغ'}</label><input type="number" inputmode="decimal" min="0" value="${esc(l.amount)}" data-s="others" data-i="${i}" data-f="amount"></div>
@@ -447,7 +445,7 @@ function updTicket(){
     if(!m){e.innerHTML=l.matId?'<span class="neg">المادة محذوفة</span>':'';return}
     const s=stockOf(m),need=num(l.qty)*(U[l.unit]?.f||1);
     e.innerHTML=`${mg?`التكلفة: <b>${money(lineMat(d,l))}</b>${cpb(m)?'':' — <span class="neg">سعر المادة غير مسجل</span>'} · `:''}في المستودع: <b class="${s.base<=0?'neg':''}">${fmt2(s.big)} ${U[bigOf(m)].n}</b>${k!=='job'&&need>s.base?' <span class="neg">— الكمية غير كافية</span>':''}`});
-  d.machines.forEach((l,i)=>{const e=document.getElementById('lc'+i);if(!e)return;const m=mcById(l.machId);e.innerHTML=m?`${esc(l.days)} يوم × ${fmt(k==='job'&&l.cpd!=null?num(l.cpd):mDay(m))} = <b>${money(lineMc(d,l))}</b> استهلاك`:(l.machId?'<span class="neg">المكينة محذوفة</span>':'')});
+  d.machines.forEach((l,i)=>{const e=document.getElementById('lc'+i);if(!e)return;const m=mcById(l.machId);if(!m){e.innerHTML=l.machId?'<span class="neg">المكينة محذوفة</span>':'';return}const c=k==='job'&&l.cpu!=null?num(l.cpu):mDay(m);e.innerHTML=c?`${esc(l.uses)} مرة × ${fmt(c)} = <b>${money(lineMc(d,l))}</b> استهلاك`:'<span class="neg">أدخل عمر المكينة بعدد المرات في تبويب المواد والمكائن</span>'});
   const el=document.getElementById('ticket');if(!el)return;const pm=isC?' /شهر':'';
   const payLines=d.payments?`${t.disc?`<li><span>خصم</span><b>${money(t.disc)}</b></li>`:''}${isC?`<li><span>أشهر مستحقة حتى الآن</span><b>${t.months}</b></li>`:''}<li><span>المستحق</span><b>${money(t.due)}</b></li><li><span>المدفوع ${payStatus(t)}</span><b>${money(t.paid)}</b></li>
     <li class="tot"><span>${t.remaining<-0.5?'دفع زيادة (رصيد للعميل)':'المتبقي على العميل'}</span><b class="${t.remaining>0.5?'neg':'pos'}">${money(Math.abs(t.remaining))}</b></li>`:'';
@@ -527,35 +525,32 @@ function matsView(){
   return `<div class="card"><h3>المواد وأدوات التنظيف<button class="btn y" data-a="addm">+ مادة جديدة</button></h3>
   <p class="note">سجّل كل مادة كما تشتريها (مثلاً عبوة 4 لتر بـ 9000). يتحدّث السعر تلقائياً عند تسجيل مشتريات جديدة في المستودع. المادة المستخدمة سابقاً تُؤرشف بدل ما تنحذف، عشان ما تخرب الحسابات القديمة.</p>${R||'<div class="empty">لا توجد مواد</div>'}</div>
   <div class="card"><h3>المكائن والمعدات<button class="btn y" data-a="addmc">+ مكينة</button></h3>
-  <p class="note">سعر الشراء ÷ (عمر الاستهلاك بالأشهر × أيام الشغل بالشهر) = تكلفة استهلاك المكينة لكل يوم، وتنضاف على أي خدمة تستخدمها فيها.</p>
+  <p class="note">سعر الشراء ÷ العمر بعدد المرات = تكلفة المرة الواحدة. كل مرة تستخدم المكينة في خدمة، تنضاف تكلفتها على الخدمة وتنخصم من سعر المكينة.</p>
   ${S.machines.map((m,i)=>m.archived?archRow(m.name,'machines',i):`<div class="row r-mc"><div class="c1 nm"><div><label>كود المكينة</label><div class="codero">${esc(m.code||'—')}</div></div><div><label>اسم المكينة</label><input value="${esc(m.name)}" data-mc="${i}" data-f="name"></div></div>
     <div><label>سعر الشراء</label><input type="number" inputmode="decimal" min="0" value="${esc(m.price)}" data-mc="${i}" data-f="price"></div>
-    <div><label>العمر (شهر)</label><input type="number" inputmode="decimal" min="1" value="${esc(m.months)}" data-mc="${i}" data-f="months"></div>
-    <div><label>الاستخدام الشهري (تلقائي)</label><div class="codero" style="background:var(--line);color:var(--ink);font-size:15px">${fmt2(mAvgUse(m).v)} يوم</div></div>
+    <div><label>العمر بعدد المرات</label><input type="number" inputmode="numeric" min="1" step="1" value="${esc(m.life??'')}" data-mc="${i}" data-f="life" placeholder="مثلاً 300"></div>
+    <div><label>تكلفة المرة (تلقائي)</label><div class="codero" style="background:var(--line);color:var(--ink);font-size:15px" id="mcu${i}">${mDay(m)?fmt(mDay(m)):'—'}</div></div>
     <button class="x" data-a="dl" data-l="machines" data-i="${i}" aria-label="حذف">×</button>
     <div class="c1" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px"><div><label>تاريخ الشراء</label><input type="date" value="${esc(m.date)}" data-mc="${i}" data-f="date"></div>
-    <div><label>قيمة بيعها بعد العمر</label><input type="number" inputmode="decimal" min="0" value="${esc(m.salvage)}" data-mc="${i}" data-f="salvage"></div></div>
+    <div><label>قيمة بيعها بعد ما يخلص عمرها (اختياري)</label><input type="number" inputmode="decimal" min="0" value="${esc(m.salvage)}" data-mc="${i}" data-f="salvage"></div></div>
     <div class="lt" id="mcc${i}">${mcText(m)}</div></div>`).join('')||'<div class="empty">لا توجد مكائن</div>'}</div>`;
 }
 function matCostText(m){const dup=m.code&&S.materials.some(x=>x!==m&&x.code&&x.code===m.code)?'<span class="neg">⚠ الكود '+esc(m.code)+' مستخدم لمادة ثانية</span> · ':'';return dup+matCostText0(m)}
 function matCostText0(m){const c=cpb(m),cat=U[m.pUnit].c;if(!c)return 'أدخل حجم العبوة وسعرها';
   return cat==='c'?`سعر الحبة: <b>${money(c)}</b>`:`سعر ال${U[BIG[cat]].n}: <b>${money(c*1000)}</b> · سعر ال${U[SMALL[cat]].n}: <b>${fmt2(c)} ${esc(cur())}</b>`}
 function mcText(m){const dup=m.code&&S.machines.some(x=>x!==m&&x.code===m.code)?'<span class="neg">⚠ الكود '+esc(m.code)+' مستخدم لمكينة ثانية</span> · ':'';return dup+mcText0(m)}
-function mcRecovered(m){return sum(S.jobs,j=>sum(j.machines.filter(l=>l.machId===m.id),l=>num(l.days)*(l.cpd!=null?num(l.cpd):mDay(m))))+sum(S.contracts,c=>cMonths(c).length*sum(c.machines.filter(l=>l.machId===m.id),l=>num(l.days)*mDay(m)))}
-function mcText0(m){const d=mDay(m);if(!d)return 'أدخل سعر الشراء والعمر الافتراضي بالأشهر';
-  const el=mElapsed(m);const left=Math.max(0,num(m.months)-el);const u=mcUsage(m),used=u.days;const av=mAvgUse(m);
-  const book=Math.max(num(m.salvage),num(m.price)-(num(m.price)-num(m.salvage))*Math.min(1,el/num(m.months)));
-  return `تكلفة المكينة بالشهر: <b>${money(mMonthly(m))}</b> (${fmt(num(m.price)-num(m.salvage))} ÷ ${fmt2(num(m.months))} شهر)
-  <br>متوسط الاستخدام: <b>${fmt2(av.v)} يوم/شهر</b> ${av.src==='actual'?'(من الأشهر اللي اشتغلت فيها فعلاً: '+av.n+' شهر — الأشهر الفاضية ما تنحسب)':av.src==='first'?'(أول شهر شغل)':'(افتراضي لين تبدأ تشتغل — يتعدّل لحاله)'}
-  <br>= تكلفة يوم الاستخدام: <b>${money(d)}</b> (${fmt(mMonthly(m))} ÷ ${fmt2(av.v)})
-  <br>خُصم من سعرها على أيام الاستخدام الفعلي: <b>${money(Math.min(mcRecovered(m),num(m.price)))}</b> · المتبقي من سعرها: <b>${money(Math.max(0,num(m.price)-num(m.salvage)-mcRecovered(m)))}</b>
-  <br>مضى ${el.toFixed(1)} شهر من عمرها، باقي ${left.toFixed(1)} شهر
-  <div style="margin-top:6px">🔧 اشتغلت <b>${u.times} مرة</b> (${fmt2(u.days)} يوم) · هذا الشهر: <b>${u.monthTimes} مرة</b> (${fmt2(u.monthDays)} يوم)${u.times?``:''}</div>
-  ${u.log.length?`<details><summary>سجل استخدام المكينة</summary><table class="mini">${u.log.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="n">${fmt2(r[2])} يوم</td></tr>`).join('')}</table></details>`:''}`}
-function mcUsage(m){const log=[];let times=0,days=0,monthTimes=0,monthDays=0;const cm=curYM();const byMonth={};
-  S.jobs.forEach(j=>j.machines.filter(l=>l.machId===m.id&&num(l.days)>0).forEach(l=>{times++;days+=num(l.days);byMonth[ym(j.date)]=(byMonth[ym(j.date)]||0)+num(l.days);if(ym(j.date)===cm){monthTimes++;monthDays+=num(l.days)}log.push([j.date||'',(j.invNo?'عمل '+pad3(j.invNo)+' · ':'')+(j.client||''),num(l.days)])}));
-  S.contracts.forEach(c=>{const ms=cMonths(c);c.machines.filter(l=>l.machId===m.id&&num(l.days)>0).forEach(l=>{ms.forEach(mo=>{times++;days+=num(l.days);byMonth[mo]=(byMonth[mo]||0)+num(l.days);if(mo===cm){monthTimes++;monthDays+=num(l.days)}log.push([mo,'عقد · '+(c.client||''),num(l.days)])})})});
-  log.sort((a,b)=>b[0].localeCompare(a[0]));return {times,days,monthTimes,monthDays,log,byMonth}}
+function mcRecovered(m){return sum(S.jobs,j=>sum(j.machines.filter(l=>l.machId===m.id),l=>num(l.uses)*(l.cpu!=null?num(l.cpu):mDay(m))))+sum(S.contracts,c=>cMonths(c).length*sum(c.machines.filter(l=>l.machId===m.id),l=>num(l.uses)*mDay(m)))}
+function mcText0(m){const c=mDay(m);if(!c)return 'أدخل سعر الشراء والعمر الافتراضي بعدد المرات';
+  const u=mcUsage(m),life=num(m.life),left=Math.max(0,life-u.uses),rec=Math.min(mcRecovered(m),num(m.price)-num(m.salvage));
+  const pct=life?Math.min(100,u.uses/life*100):0;
+  return `تكلفة المرة: <b>${money(c)}</b> (${fmt(num(m.price)-num(m.salvage))} ÷ ${fmt(life)} مرة)
+  <br>🔧 استُخدمت <b>${fmt2(u.uses)} مرة</b> من ${fmt(life)} · باقي <b class="${left<=life*0.1?'neg':''}">${fmt2(left)} مرة</b> (${pct.toFixed(0)}% من عمرها)${left<=life*0.1&&life?' <span class="st none">قربت تخلص عمرها</span>':''}
+  <br>خُصم من سعرها: <b>${money(rec)}</b> · المتبقي من سعرها: <b>${money(Math.max(0,num(m.price)-num(m.salvage)-rec))}</b> · هذا الشهر: <b>${fmt2(u.monthUses)} مرة</b>
+  ${u.log.length?`<details><summary>سجل استخدام المكينة</summary><table class="mini">${u.log.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="n">${fmt2(r[2])} مرة</td></tr>`).join('')}</table></details>`:''}`}
+function mcUsage(m){const log=[];let uses=0,monthUses=0;const cm=curYM();
+  S.jobs.forEach(j=>j.machines.filter(l=>l.machId===m.id&&num(l.uses)>0).forEach(l=>{uses+=num(l.uses);if(ym(j.date)===cm)monthUses+=num(l.uses);log.push([j.date||'',(j.invNo?'عمل '+pad3(j.invNo)+' · ':'')+(j.client||''),num(l.uses)])}));
+  S.contracts.forEach(c=>{const ms=cMonths(c);c.machines.filter(l=>l.machId===m.id&&num(l.uses)>0).forEach(l=>{ms.forEach(mo=>{uses+=num(l.uses);if(mo===cm)monthUses+=num(l.uses);log.push([mo,'عقد · '+(c.client||''),num(l.uses)])})})});
+  log.sort((a,b)=>b[0].localeCompare(a[0]));return {uses,monthUses,log}}
 
 /* ---------- stock ---------- */
 function stockView(){
@@ -635,9 +630,8 @@ function monthRows(){
   const months=[...new Set([...range(first,curYM()),...S.jobs.map(j=>ym(j.date)).filter(Boolean)])].sort();
   const fm=fixedMonthly();
   return months.map(m=>{const js=S.jobs.filter(j=>ym(j.date)===m),cs=S.contracts.filter(c=>activeIn(c,m));const r={m,n:js.length,nc:cs.length,jr:0,cr:0,w:0,ma:0,mc:0,o:0,fixed:fm};
-    js.forEach(d=>{const t=totals(d);r.jr+=t.price-t.disc;r.w+=t.w;r.ma+=t.ma;r.o+=t.o});
-    cs.forEach(d=>{const t=totals(d);r.cr+=t.price;r.w+=t.w;r.ma+=t.ma;r.o+=t.o});
-    r.mc=sum(S.machines.filter(mc=>mc.date&&ym(mc.date)<=m&&range(ym(mc.date),m).length<=num(mc.months)),mMonthly);
+    js.forEach(d=>{const t=totals(d);r.jr+=t.price-t.disc;r.w+=t.w;r.ma+=t.ma;r.mc+=t.mc;r.o+=t.o});
+    cs.forEach(d=>{const t=totals(d);r.cr+=t.price;r.w+=t.w;r.ma+=t.ma;r.mc+=t.mc;r.o+=t.o});
     r.rev=r.jr+r.cr;r.cost=r.w+r.ma+r.mc+r.o;r.gross=r.rev-r.cost;r.net=r.gross-r.fixed;return r})}
 function reportView(){
   const all=monthRows();const months=all.map(r=>r.m);if(rMonth!=='all'&&!months.includes(rMonth))rMonth='all';
@@ -656,7 +650,7 @@ function reportView(){
   <div class="kpis"><div class="kpi main"><small>صافي ربح الشركة (${mg.toFixed(1)}%)</small><div class="${T.net>=0?'pos':'neg'}">${money(T.net)}</div></div>
   <div class="kpi"><small>الإيرادات</small><div>${money(T.rev)}</div></div><div class="kpi wrap"><small>منها أعمال / عقود</small><div style="font-size:16px">${money(T.jr)} / ${money(T.cr)}</div></div>
   <div class="kpi"><small>التكاليف المباشرة</small><div>${money(T.cost)}</div></div><div class="kpi"><small>الربح قبل الثابتة</small><div>${money(T.gross)}</div></div><div class="kpi"><small>المصاريف الثابتة</small><div>${money(T.fixed)}</div></div></div>
-  <div class="kpis"><div class="kpi"><small>الأجور</small><div>${money(T.w)}</div></div><div class="kpi"><small>المواد</small><div>${money(T.ma)}</div></div><div class="kpi"><small>استهلاك المكائن (شهري)</small><div>${money(T.mc)}</div></div><div class="kpi"><small>مصاريف أخرى</small><div>${money(T.o)}</div></div></div>
+  <div class="kpis"><div class="kpi"><small>الأجور</small><div>${money(T.w)}</div></div><div class="kpi"><small>المواد</small><div>${money(T.ma)}</div></div><div class="kpi"><small>استهلاك المكائن</small><div>${money(T.mc)}</div></div><div class="kpi"><small>مصاريف أخرى</small><div>${money(T.o)}</div></div></div>
   <div class="kpis"><div class="kpi"><small>المحصّل في الفترة</small><div class="pos">${money(paid)}</div></div><div class="kpi"><small>المتبقي على العملاء (الكل)</small><div class="${owe>0?'neg':''}">${money(owe)}</div></div><div class="kpi"><small>مشتريات مواد في الفترة</small><div>${money(purch)}</div></div><div class="kpi"><small>مصروفات من الصندوق</small><div>${money(exp)}</div></div></div>
   ${owing.length?`<div class="card list"><h3>عملاء عليهم مبالغ</h3>${owing.map(([d,t])=>`<div class="it" data-a="open" data-k="${d.kind}" data-id="${d.id}"><div><b>${esc(d.client||'بدون اسم')}</b><small>${d.kind==='contract'?'عقد شهري':esc(d.date||'')} · ${payStatus(t)}</small></div><div class="num" style="text-align:end"><b class="neg">${money(t.remaining)}</b><small>من ${money(t.due)}</small></div></div>`).join('')}</div>`:''}
   ${pays.length?`<div class="kpis"><div class="card" style="margin:0"><h3>المستلم حسب الشخص</h3><table><tbody>${grp(p=>rcById(p.receiverId)?.name||'غير محدد')}</tbody></table></div><div class="card" style="margin:0"><h3>حسب طريقة الدفع</h3><table><tbody>${grp(p=>p.method||'غير محدد')}</tbody></table></div></div>`:''}
@@ -707,7 +701,7 @@ function xlRows(x){const R=v=>typeof v==='number'?Math.round(v):v;
   if(x==='stock')return [['المادة','الوحدة','الرصيد','حد التنبيه','القيمة','الحالة'],...S.materials.filter(m=>!m.archived).map(m=>{const s=stockOf(m);return [m.name,U[bigOf(m)].n,+s.big.toFixed(2),s.min,Math.round(s.value),s.big<=0?'خلصت':s.min>0&&s.big<=s.min?'قربت تخلص':'متوفرة']})];
   if(x==='purch')return [['التاريخ','المادة','الكمية','الوحدة','المبلغ','دُفع من','المورد'],...S.purchases.map(p=>[p.date,matById(p.matId)?.name||'',num(p.qty),U[p.unit]?.n||'',num(p.total),rcById(p.paidBy)?.name||'',p.supplier||''])];
   if(x==='mats')return [['المادة','حجم العبوة','الوحدة','سعر العبوة','السعر لكل كيلو/لتر/حبة'],...S.materials.map(m=>{const c=cpb(m),cat=U[m.pUnit].c;return [m.name,m.pQty,U[m.pUnit].n,m.pPrice,Math.round(cat==='c'?c:c*1000)]})];
-  if(x==='mc')return [['الكود','المكينة','سعر الشراء','تاريخ الشراء','العمر (شهر)','أيام/شهر','تكلفة اليوم','مرات الاستخدام','أيام الاستخدام'],...S.machines.map(m=>{const u=mcUsage(m);return [m.code||'',m.name,num(m.price),m.date,num(m.months),num(m.dpm),Math.round(mDay(m)),u.times,u.days]})];
+  if(x==='mc')return [['الكود','المكينة','سعر الشراء','تاريخ الشراء','العمر بعدد المرات','تكلفة المرة','مرات الاستخدام','المرات المتبقية','المتبقي من سعرها'],...S.machines.map(m=>{const u=mcUsage(m);return [m.code||'',m.name,num(m.price),m.date,num(m.life),Math.round(mDay(m)),u.uses,Math.max(0,num(m.life)-u.uses),Math.round(Math.max(0,num(m.price)-num(m.salvage)-mcRecovered(m)))]})];
   if(x==='staff')return [['العامل','الوظيفة','الأجر اليومي','أيام العمل','المستحق','المدفوع والسلف','الخصومات','الرصيد (له)'],...S.staff.map(s=>{const t=staffStat(s);return [s.name,roleById(s.roleId)?.name||'',num(s.wage),t.days,t.earned,t.paid,t.ded,t.bal].map(R)})];
   return [['البند','المبلغ الشهري'],...S.fixed.map(f=>[f.name,num(f.amount)]),['الإجمالي',fixedMonthly()]];
 }
@@ -734,16 +728,16 @@ app.addEventListener('click',async e=>{
   if(a==='new'){S.isSample=false;const n=newDoc(b.dataset.k);save();openDoc(n.kind,n.id)}
   else if(a==='open')openDoc(b.dataset.k,b.dataset.id);
   else if(a==='back'){edit=null;render()}
-  else if(a==='add'&&d){const s=b.dataset.s;if(s==='workers'){const r=S.roles.find(x=>!x.archived);d.workers.push({roleId:r?.id||'',staffId:'',count:1,days:d.kind==='contract'?26:1,wage:r?.wage||0})}else if(s==='machines')d.machines.push({machId:'',days:1});else d.mats.push({matId:'',qty:0,unit:'l'});save();render()}
+  else if(a==='add'&&d){const s=b.dataset.s;if(s==='workers'){const r=S.roles.find(x=>!x.archived);d.workers.push({roleId:r?.id||'',staffId:'',count:1,days:d.kind==='contract'?26:1,wage:r?.wage||0})}else if(s==='machines')d.machines.push({machId:'',uses:1});else d.mats.push({matId:'',qty:0,unit:'l'});save();render()}
   else if(a==='addo'&&d){d.others.push({label:b.dataset.l==='أخرى'?'':b.dataset.l,amount:0});save();render()}
   else if(a==='del'&&d){if(!confirmTap(b))return;d[b.dataset.s].splice(+b.dataset.i,1);save();render()}
   else if(a==='deldoc'&&d){if(!confirmTap(b))return;const arr=coll(d.kind);arr.splice(arr.indexOf(d),1);edit=null;save();render();toast('تم الحذف')}
   else if((a==='tojob'||a==='toc')&&d){const t=totals(d);const j=JSON.parse(JSON.stringify(d));j.id=uid();j.quoteId=d.id;j.payments=[];j.discount=0;
-    if(a==='tojob'){j.kind='job';j.invNo=nextInv('job');j.price=t.price;['overhead','profit','finalPrice','mode','rate','hrate','area','hours'].forEach(k=>delete j[k]);j.mats.forEach(l=>l.cpb=cpb(matById(l.matId)));j.machines.forEach(l=>l.cpd=mDay(mcById(l.machId)))}
+    if(a==='tojob'){j.kind='job';j.invNo=nextInv('job');j.price=t.price;['overhead','profit','finalPrice','mode','rate','hrate','area','hours'].forEach(k=>delete j[k]);j.mats.forEach(l=>l.cpb=cpb(matById(l.matId)));j.machines.forEach(l=>l.cpu=mDay(mcById(l.machId)))}
     else{j.kind='contract';j.invNo=nextInv('contract');j.start=today();j.end='';j.fee=t.price;delete j.date;['finalPrice','mode','rate','hrate'].forEach(k=>delete j[k])}
     coll(j.kind).push(j);S.isSample=false;save();openDoc(j.kind,j.id);toast(a==='tojob'?'عدّل الكميات والأجور حسب الفعلي':'عدّل الأيام والكميات لتكون لكل شهر')}
   else if(a==='dup'&&d){const q=JSON.parse(JSON.stringify(d));Object.assign(q,{id:uid(),kind:'quote',client:(d.client||'')+' (نسخة)',date:today(),finalPrice:0,mode:d.mode||'cost',invNo:nextInv('quote')});if(q.overhead==null){q.overhead=S.settings.overhead;q.profit=S.settings.profit}
-    ['price','quoteId','payments','discount'].forEach(k=>delete q[k]);q.mats.forEach(l=>delete l.cpb);q.machines.forEach(l=>delete l.cpd);q.workers.forEach(l=>l.staffId='');S.quotes.push(q);save();openDoc('quote',q.id)}
+    ['price','quoteId','payments','discount'].forEach(k=>delete q[k]);q.mats.forEach(l=>delete l.cpb);q.machines.forEach(l=>delete l.cpu);q.workers.forEach(l=>l.staffId='');S.quotes.push(q);save();openDoc('quote',q.id)}
   else if(a==='copy'&&d){const t=totals(d);const isC=d.kind==='contract';const txt=`${S.settings.company||'خدمات التنظيف'}\n${isC?'عرض عقد تنظيف شهري':'عرض سعر رقم '+invNo(d)}: ${d.client||''}\n${isC?'يبدأ من: '+(d.start||''):'التاريخ: '+(d.date||'')}\n${d.notes?'الخدمة: '+d.notes+'\n':''}${num(d.area)?'المساحة: '+fmt(num(d.area))+' م²\n':''}عدد العمال: ${sum(d.workers,l=>num(l.count))}\n${isC?'المبلغ الشهري':'السعر الإجمالي'}: ${money(t.price)}`;copyText(txt,'تم النسخ')}
   else if(a==='inv'&&d)showInvoice(d);
   else if(a==='rcpt'&&d)showReceipt(d,d.payments[+b.dataset.i]);
@@ -751,7 +745,7 @@ app.addEventListener('click',async e=>{
   else if((a==='addp'||a==='half'||a==='rest'||a==='pmonth')&&d){const t=totals(d);const amt=a==='half'?Math.round(t.due/2):a==='rest'?Math.max(0,Math.round(t.remaining)):a==='pmonth'?t.price:0;
     d.payments.push(newPay(d,amt));save();render()}
   else if(a==='addm'){S.materials.push({id:uid(),code:nextCode(S.materials,'M'),name:'',pQty:1,pUnit:'l',sUnit:'l',pPrice:0,openQty:0,minQty:0});save();render()}
-  else if(a==='addmc'){S.machines.push({id:uid(),code:nextCode(S.machines,'R'),name:'',price:0,date:today(),months:24,dpm:26,salvage:0});save();render()}
+  else if(a==='addmc'){S.machines.push({id:uid(),code:nextCode(S.machines,'R'),name:'',price:0,date:today(),life:'',salvage:0});save();render()}
   else if(a==='addr'){S.roles.push({id:uid(),name:'',wage:0});save();render()}
   else if(a==='addst'){const r=S.roles.find(x=>!x.archived);S.staff.push({id:uid(),name:'',roleId:r?.id||'',wage:r?.wage||0,phone:''});save();render()}
   else if(a==='addrc'){S.receivers.push({id:uid(),name:''});save();render()}
@@ -817,15 +811,15 @@ async function onField(e){
     if(k==='m'&&f==='codeNum'){const dg=digits(el.value);if(dg!==el.value)el.value=dg;o.code=dg?'M'+dg:'';delete o.codeNum}
     if(k==='sf'&&f==='roleId'){const r=roleById(v);if(r&&!num(o.wage))o.wage=r.wage}
     save();if(k==='m'){const c=document.getElementById('mc'+el.dataset.m);if(c)c.innerHTML=matCostText(o);if((f==='minQty'||f==='openQty'||f==='pUnit')&&e.type==='change')render()}
-    if(k==='mc'){const c=document.getElementById('mcc'+el.dataset.mc);if(c)c.innerHTML=mcText(o)}
+    if(k==='mc'){const c=document.getElementById('mcc'+el.dataset.mc);if(c)c.innerHTML=mcText(o);const cu=document.getElementById('mcu'+el.dataset.mc);if(cu)cu.textContent=mDay(o)?fmt(mDay(o)):'—'}
     return}}
   const d=cur_doc();if(!d||!f)return;
   if(el.dataset.s){const l=d[el.dataset.s][+el.dataset.i];l[f]=v;
     if(f==='roleId'){l.wage=roleById(v)?.wage||0;save();render();return}
     if(f==='staffId'){const s=stById(v);if(s){l.roleId=s.roleId||l.roleId;l.wage=num(s.wage)||l.wage;l.count=1}save();render();return}
-    if(f==='machId'){if(d.kind==='job')l.cpd=mDay(mcById(v));save();render();return}
+    if(f==='machId'){if(d.kind==='job')l.cpu=mDay(mcById(v));save();render();return}
     if(f==='code'){delete l.code;const isMc=el.dataset.s==='machines';const dg=digits(el.value);if(dg!==el.value)el.value=dg;const r=findByCode(dg,isMc?S.machines:S.materials);const lt=document.getElementById((isMc?'lc':'lm')+el.dataset.i);
-      if(r.m&&(r.unique||e.type==='change')){if(isMc){l.machId=r.m.id;if(d.kind==='job')l.cpd=mDay(r.m)}else{l.matId=r.m.id;l.unit=r.m.pUnit;if(d.kind==='job')l.cpb=cpb(r.m)}save();render();const q=app.querySelector(`[data-s="${el.dataset.s}"][data-i="${el.dataset.i}"][data-f="${isMc?'days':'qty'}"]`);if(q){q.focus();q.select&&q.select()}toast('✓ '+r.m.name);return}
+      if(r.m&&(r.unique||e.type==='change')){if(isMc){l.machId=r.m.id;if(d.kind==='job')l.cpu=mDay(r.m)}else{l.matId=r.m.id;l.unit=r.m.pUnit;if(d.kind==='job')l.cpb=cpb(r.m)}save();render();const q=app.querySelector(`[data-s="${el.dataset.s}"][data-i="${el.dataset.i}"][data-f="${isMc?'uses':'qty'}"]`);if(q){q.focus();q.select&&q.select()}toast('✓ '+r.m.name);return}
       if(lt)lt.innerHTML=!dg?'':r.m?'✓ <b>'+esc(r.m.name)+'</b> (اضغط خارج الخانة للتأكيد)':'<span class="neg">لا يوجد كود '+(isMc?'R':'M')+esc(dg)+'</span>';return}
     if(f==='matId'){const m=matById(v);if(m){l.unit=m.pUnit;if(d.kind==='job')l.cpb=cpb(m)}save();render();return}
     if(f==='currency'){l.rate=rateOf(v);save();render();return}
