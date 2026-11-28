@@ -183,7 +183,8 @@ function sample(){
 let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
 if(!S||!S.materials)S=sample();
 function migrate(){
-  (S.materials||[]).forEach(m=>{if(!m.sUnit&&U[m.pUnit]){const fct=U[BIG[U[m.pUnit].c]].f/U[m.pUnit].f;if(fct!==1){if(num(m.openQty))m.openQty=+(num(m.openQty)*fct).toFixed(4);if(num(m.minQty))m.minQty=+(num(m.minQty)*fct).toFixed(4)}m.sUnit=m.pUnit}});
+  (S.materials||[]).forEach(m=>{if(!m.sUnit&&U[m.pUnit])m.sUnit=m.pUnit});
+  if(S.settings&&!S.settings.unitFix1){(S.materials||[]).forEach(m=>{const su=m.sUnit&&U[m.sUnit];if(su&&su.f===1&&su.c!=='c')['openQty','minQty'].forEach(k=>{const v=num(m[k]);if(v>=1000&&v%1000===0)m[k]=v/1000})});S.settings.unitFix1=true}
   S.settings=Object.assign({company:'',currency:'ر.ي',currencies:[{code:'ر.س',rate:0},{code:'$',rate:0}],round:1000,overhead:10,profit:30,startDate:curYM()+'-01',wdpm:100,fixedInPrice:true},S.settings||{});
   COLLS.forEach(k=>S[k]=S[k]||[]);
   [...S.quotes,...S.jobs,...S.contracts].forEach(d=>{['workers','mats','machines','others'].forEach(k=>d[k]=d[k]||[])});
@@ -769,7 +770,7 @@ async function onField(e){
     if(f==='matId'){const m=matById(el.value);if(m&&el.dataset.fm==='p')fm.unit=m.pUnit;render()}
     if(el.dataset.fm==='cm'&&f==='type')render();return}
   for(const k in LISTS){if(el.dataset[k]!=null){const o=S[LISTS[k]][+el.dataset[k]];const oldSU=k==='m'?bigOf(o):null;o[f]=v;
-    if(k==='m'&&f==='pUnit'&&U[v]){if(U[oldSU]&&U[oldSU].c===U[v].c){const fct=U[oldSU].f/U[v].f;if(num(o.openQty))o.openQty=+(num(o.openQty)*fct).toFixed(4);if(num(o.minQty))o.minQty=+(num(o.minQty)*fct).toFixed(4)}o.sUnit=v}
+    if(k==='m'&&f==='pUnit'&&U[v]){o.sUnit=v;if(e.type==='change'){save();render();return}}
     if(k==='sf'&&f==='roleId'){const r=roleById(v);if(r&&!num(o.wage))o.wage=r.wage}
     save();if(k==='m'){const c=document.getElementById('mc'+el.dataset.m);if(c)c.innerHTML=matCostText(o);if((f==='minQty'||f==='openQty'||f==='pUnit')&&e.type==='change')render()}
     if(k==='mc'){const c=document.getElementById('mcc'+el.dataset.mc);if(c)c.innerHTML=mcText(o)}
