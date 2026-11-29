@@ -171,8 +171,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const num=v=>{const n=parseFloat(String(v??'').replace(/,/g,''));return isFinite(n)?n:0};
 const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
 const stable=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((a,x)=>(a[x]=v[x],a),{}):v);
-const COLLS=['materials','machines','roles','staff','receivers','fixed','purchases','adjusts','staffPay','cash','quotes','jobs','contracts'];
-const LBL={materials:'مادة',machines:'مكينة',roles:'وظيفة',staff:'عامل',receivers:'مستلم',fixed:'مصروف ثابت',purchases:'مشتريات',adjusts:'جرد',staffPay:'حركة عامل',cash:'حركة صندوق',quotes:'عرض سعر',jobs:'عملية منفذة',contracts:'عقد',settings:'الإعدادات'};
+const COLLS=['materials','machines','roles','staff','receivers','fixed','purchases','adjusts','mcChecks','staffPay','cash','quotes','jobs','contracts'];
+const LBL={mcChecks:'جرد مكينة',materials:'مادة',machines:'مكينة',roles:'وظيفة',staff:'عامل',receivers:'مستلم',fixed:'مصروف ثابت',purchases:'مشتريات',adjusts:'جرد',staffPay:'حركة عامل',cash:'حركة صندوق',quotes:'عرض سعر',jobs:'عملية منفذة',contracts:'عقد',settings:'الإعدادات'};
 
 function sample(){
   const m=(name,pQty,pUnit,pPrice,openQty,minQty)=>({id:uid(),name,pQty,pUnit,pPrice,openQty,minQty});
@@ -309,7 +309,7 @@ function stockOf(m){const f=U[bigOf(m)].f;const open=num(m.openQty)*f;
   const base=open+purch-usedJ-usedC-loss;
   return {f,base,big:base/f,open,purch,usedJ,usedC,loss,min:num(m.minQty),value:Math.max(0,base)*cpb(m)}}
 function mcAlertAt(m){const life=num(m.life);if(!life)return 0;return m.alertUses!=null&&m.alertUses!==''?num(m.alertUses):Math.ceil(life*0.1)}
-function mcState(m){const life=num(m.life);if(!life)return {life:0};const used=mcUsage(m).uses,left=Math.max(0,life-used),at=mcAlertAt(m);return {life,used,left,at,pct:Math.min(100,used/life*100),st:left<=0?'out':left<=at?'low':'ok'}}
+function mcState(m){const life=num(m.life);if(!life)return {life:0};const used=Math.max(0,mcUsage(m).uses-num(m.useOff)),left=Math.max(0,life-used),at=mcAlertAt(m);return {life,used,left,at,pct:Math.min(100,used/life*100),st:left<=0?'out':left<=at?'low':'ok'}}
 function mcAlerts(){return S.machines.filter(m=>m.name&&!m.archived).map(m=>[m,mcState(m)]).filter(([m,x])=>x.life&&x.st!=='ok')}
 function stockAlerts(){return S.materials.filter(m=>m.name&&!m.archived).map(m=>[m,stockOf(m)]).filter(([m,s])=>s.big<=0||(s.min>0&&s.big<=s.min))}
 
@@ -328,7 +328,7 @@ function ledger(){const L=[];
     if(c.type==='تسليم'){L.push({pid:c.from,date:c.date,cur:cu,amt:-a,desc:'سلّم إلى '+(rcById(c.to)?.name||'—')+(c.note?' — '+c.note:''),kind:'out'});L.push({pid:c.to,date:c.date,cur:cu,amt:a,desc:'استلم من '+(rcById(c.from)?.name||'—')+(c.note?' — '+c.note:''),kind:'in'})}
     else if(c.type==='مصروف')L.push({pid:c.from,date:c.date,cur:cu,amt:-a,desc:'مصروف'+(c.note?': '+c.note:''),kind:'out'});
     else L.push({pid:c.to,date:c.date,cur:cu,amt:a,desc:'إيداع'+(c.note?': '+c.note:''),kind:'in'})});
-  S.purchases.filter(p=>p.paidBy).forEach(p=>L.push({pid:p.paidBy,date:p.date,cur:cur(),amt:-num(p.total),desc:'شراء '+(matById(p.matId)?.name||'مواد'),kind:'out'}));
+  S.purchases.filter(p=>p.paidBy).forEach(p=>L.push({pid:p.paidBy,date:p.date,cur:cur(),amt:-num(p.total),desc:'شراء '+((p.machId?mcById(p.machId):matById(p.matId))?.name||'مواد'),kind:'out'}));
   S.staffPay.filter(p=>p.paidBy&&p.type!=='خصم').forEach(p=>L.push({pid:p.paidBy,date:p.date,cur:cur(),amt:-num(p.amount),desc:p.type+' لـ '+(stById(p.staffId)?.name||'عامل'),kind:'out'}));
   return L}
 function boxes(){const L=ledger(),B={};L.forEach(e=>{const k=e.pid||'';B[k]=B[k]||{};B[k][e.cur]=(B[k][e.cur]||0)+e.amt});return {L,B}}
@@ -336,7 +336,7 @@ function boxes(){const L=ledger(),B={};L.forEach(e=>{const k=e.pid||'';B[k]=B[k]
 /* usage checks for safe delete */
 const docsAll=()=>[...S.quotes,...S.jobs,...S.contracts];
 const USED={materials:id=>docsAll().some(d=>d.mats.some(l=>l.matId===id))||S.purchases.some(p=>p.matId===id)||S.adjusts.some(a=>a.matId===id),
-  machines:id=>docsAll().some(d=>d.machines.some(l=>l.machId===id)),
+  machines:id=>docsAll().some(d=>d.machines.some(l=>l.machId===id))||S.purchases.some(p=>p.machId===id)||S.mcChecks.some(c=>c.machId===id),
   roles:id=>docsAll().some(d=>d.workers.some(l=>l.roleId===id))||S.staff.some(s=>s.roleId===id),
   staff:id=>docsAll().some(d=>d.workers.some(l=>l.staffId===id))||S.staffPay.some(p=>p.staffId===id),
   receivers:id=>allPayments().some(x=>x.p.receiverId===id)||S.cash.some(c=>c.from===id||c.to===id)||S.purchases.some(p=>p.paidBy===id)||S.staffPay.some(p=>p.paidBy===id),
@@ -345,7 +345,7 @@ const USED={materials:id=>docsAll().some(d=>d.mats.some(l=>l.matId===id))||S.pur
 let tab=(location.hash||'').slice(1);const TABS=['quotes','contracts','jobs','cash','stock','mats','team','fixed','report','settings'];if(!TABS.includes(tab))tab='quotes';
 let edit=null;
 if(tab==='quotes'&&S.isSample&&S.quotes[0])edit={kind:'quote',id:S.quotes[0].id};
-const F={p:{date:today(),matId:'',qty:'',unit:'l',total:'',supplier:'',paidBy:''},c:{matId:'',qty:'',note:''},sp:{staffId:'',date:today(),amount:'',type:'دفع أجر',note:'',paidBy:''},cm:{type:'تسليم',from:'',to:'',amount:'',currency:'',date:today(),note:''}};
+const F={p:{date:today(),matId:'',qty:'',unit:'l',total:'',supplier:'',paidBy:''},pm:{date:today(),machId:'',total:'',supplier:'',paidBy:''},mk:{machId:'',cond:'سليمة',left:'',note:''},c:{matId:'',qty:'',note:''},sp:{staffId:'',date:today(),amount:'',type:'دفع أجر',note:'',paidBy:''},cm:{type:'تسليم',from:'',to:'',amount:'',currency:'',date:today(),note:''}};
 let rMonth='all';
 const app=document.getElementById('app'),ov=document.getElementById('ov');
 function toast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2400)}
@@ -543,12 +543,13 @@ function matCostText(m){const dup=m.code&&S.materials.some(x=>x!==m&&x.code&&x.c
 function matCostText0(m){const c=cpb(m),cat=U[m.pUnit].c;if(!c)return 'أدخل حجم العبوة وسعرها';
   return cat==='c'?`سعر الحبة: <b>${money(c)}</b>`:`سعر ال${U[BIG[cat]].n}: <b>${money(c*1000)}</b> · سعر ال${U[SMALL[cat]].n}: <b>${fmt2(c)} ${esc(cur())}</b>`}
 function mcText(m){const dup=m.code&&S.machines.some(x=>x!==m&&x.code===m.code)?'<span class="neg">⚠ الكود '+esc(m.code)+' مستخدم لمكينة ثانية</span> · ':'';return dup+mcText0(m)}
-function mcRecovered(m){return sum(S.jobs,j=>sum(j.machines.filter(l=>l.machId===m.id),l=>num(l.uses)*(l.cpu!=null?num(l.cpu):mDay(m))))+sum(S.contracts,c=>cMonths(c).length*sum(c.machines.filter(l=>l.machId===m.id),l=>num(l.uses)*mDay(m)))}
+function mcRecovered(m){return mcRecAll(m)-num(m.recOff)}
+function mcRecAll(m){return sum(S.jobs,j=>sum(j.machines.filter(l=>l.machId===m.id),l=>num(l.uses)*(l.cpu!=null?num(l.cpu):mDay(m))))+sum(S.contracts,c=>cMonths(c).length*sum(c.machines.filter(l=>l.machId===m.id),l=>num(l.uses)*mDay(m)))}
 function mcText0(m){const c=mDay(m);if(!c)return 'أدخل سعر الشراء والعمر الافتراضي بعدد المرات';
-  const u=mcUsage(m),life=num(m.life),left=Math.max(0,life-u.uses),rec=Math.min(mcRecovered(m),num(m.price)-num(m.salvage));
-  const pct=life?Math.min(100,u.uses/life*100):0;
+  const u=mcUsage(m),life=num(m.life),usedNow=Math.max(0,u.uses-num(m.useOff)),left=Math.max(0,life-usedNow),rec=Math.min(mcRecovered(m),num(m.price)-num(m.salvage));
+  const pct=life?Math.min(100,usedNow/life*100):0;
   return `تكلفة المرة: <b>${money(c)}</b> (${fmt(num(m.price)-num(m.salvage))} ÷ ${fmt(life)} مرة)
-  <br>🔧 استُخدمت <b>${fmt2(u.uses)} مرة</b> من ${fmt(life)} · باقي <b class="${left<=mcAlertAt(m)?'neg':''}">${fmt2(left)} مرة</b> (${pct.toFixed(0)}% من عمرها)${life&&left<=mcAlertAt(m)?' <span class="st none">قربت تخلص عمرها</span>':''}
+  <br>🔧 استُخدمت <b>${fmt2(usedNow)} مرة</b> من ${fmt(life)} · باقي <b class="${left<=mcAlertAt(m)?'neg':''}">${fmt2(left)} مرة</b> (${pct.toFixed(0)}% من عمرها)${life&&left<=mcAlertAt(m)?' <span class="st none">قربت تخلص عمرها</span>':''}
   <br>خُصم من سعرها: <b>${money(rec)}</b> · المتبقي من سعرها: <b>${money(Math.max(0,num(m.price)-num(m.salvage)-rec))}</b> · هذا الشهر: <b>${fmt2(u.monthUses)} مرة</b>
   ${u.log.length?`<details><summary>سجل استخدام المكينة</summary><table class="mini">${u.log.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="n">${fmt2(r[2])} مرة</td></tr>`).join('')}</table></details>`:''}`}
 function mcUsage(m){const log=[];let uses=0,monthUses=0;const cm=curYM();
@@ -569,18 +570,7 @@ function stockView(){
   return `${al.length?`<div class="alert${al.some(([m,s])=>s.big<=0)?' r':''}">⚠ ${al.map(([m,s])=>`<b>${esc(m.name)}</b>: ${s.big<=0?'خلصت':'باقي '+fmt2(s.big)+' '+U[bigOf(m)].n}`).join(' · ')}</div>`:''}
   <div class="card"><h3>رصيد المستودع${mg?`<span class="num" style="font-size:15px">القيمة: ${money(total)}</span>`:''}</h3>
   <p class="note">الرصيد = الافتتاحي + المشتريات − المستخدم في الأعمال المنفذة − المستخدم في العقود الشهرية − فروقات الجرد. حدّد لكل مادة الكمية اللي تبغى تنبيه عندها، ويظهر التنبيه في كل الصفحات.</p>${rows||'<div class="empty">سجّل المواد أولاً</div>'}</div>
-  <div class="card"><h3>تسجيل مشتريات (إدخال للمستودع)</h3><div class="row r-f" style="border:0;padding:0">
-    <div><label>التاريخ</label><input type="date" value="${esc(F.p.date)}" data-fm="p" data-f="date"></div>
-    <div><label>كود المادة</label>${codeBox('M',pm?.code,'data-fm="p" data-f="code"')}<div class="lt" id="pcode"></div></div>
-    <div><label>المادة</label><select data-fm="p" data-f="matId">${mo(F.p.matId,'— اختر —')}</select></div>
-    <div><label>الكمية</label><input type="number" inputmode="decimal" min="0" value="${esc(F.p.qty)}" data-fm="p" data-f="qty"></div>
-    <div><label>الوحدة</label><select data-fm="p" data-f="unit">${unitOpts(pm?U[pm.pUnit].c:'v',F.p.unit)}</select></div>
-    <div><label>المبلغ المدفوع كاملاً</label><input type="number" inputmode="decimal" min="0" value="${esc(F.p.total)}" data-fm="p" data-f="total"></div>
-    <div><label>دُفع من عند</label><select data-fm="p" data-f="paidBy">${opts(S.receivers,F.p.paidBy,'— غير محدد —')}</select></div>
-    <div><label>المورد (اختياري)</label><input value="${esc(F.p.supplier)}" data-fm="p" data-f="supplier"></div></div>
-    <label class="chk"><input type="checkbox" data-fm="p" data-f="upd"${F.p.upd===false?'':' checked'}> حدّث سعر المادة بسعر هذه الشراء</label>
-    <div class="bar"><button class="btn" data-a="addpur">+ إضافة للمستودع</button></div>
-    ${S.purchases.length?`<details><summary>آخر المشتريات (${S.purchases.length})</summary><table class="mini">${S.purchases.slice().reverse().slice(0,40).map(p=>`<tr><td>${esc(p.date)}</td><td>${badge(matById(p.matId))} ${esc(matById(p.matId)?.name||'—')}</td><td class="n">${fmt2(num(p.qty))} ${U[p.unit]?.n||''}</td><td class="n">${fmt(num(p.total))}</td><td>${esc(rcById(p.paidBy)?.name||'')}</td><td>${mg?`<button class="x" data-a="delpur" data-id="${p.id}">×</button>`:''}</td></tr>`).join('')}</table></details>`:''}</div>
+  ${purchaseCard('mat')}
   <div class="card"><h3>جرد فعلي</h3><p class="note">عدّ الموجود فعلاً وأدخله. الفرق بين الرصيد المحسوب والفعلي يُسجّل كهدر أو نقص، وتعرف منه إذا فيه تسريب.</p>
     <div class="row r-f" style="border:0;padding:0"><div><label>كود المادة</label>${codeBox('M',cm?.code,'data-fm="c" data-f="code"')}<div class="lt" id="ccode"></div></div><div><label>المادة</label><select data-fm="c" data-f="matId">${mo(F.c.matId,'— اختر —')}</select></div>
     <div><label>الكمية الفعلية${cm?' ('+U[bigOf(cm)].n+')':''}</label><input type="number" inputmode="decimal" min="0" value="${esc(F.c.qty)}" data-fm="c" data-f="qty"></div>
@@ -588,20 +578,49 @@ function stockView(){
     ${cm?`<p class="note">الرصيد المحسوب الآن: <b>${fmt2(stockOf(cm).big)} ${U[bigOf(cm)].n}</b></p>`:''}
     <div class="bar"><button class="btn" data-a="addcnt">تسجيل الجرد</button></div>
     ${S.adjusts.length?`<details><summary>فروقات الجرد (${S.adjusts.length})</summary><table class="mini">${S.adjusts.slice().reverse().map(a=>{const m=matById(a.matId);const f=m?U[bigOf(m)].f:1;return `<tr><td>${esc(a.date)}</td><td>${esc(m?.name||'—')}</td><td class="n ${a.base>0?'neg':'pos'}">${a.base>0?'نقص ':'زيادة '}${fmt2(Math.abs(a.base)/f)} ${m?U[bigOf(m)].n:''}</td><td class="n">${money(Math.abs(a.base)*cpb(m))}</td><td>${esc(a.note||'')}</td><td>${mg?`<button class="x" data-a="deladj" data-id="${a.id}">×</button>`:''}</td></tr>`}).join('')}</table></details>`:''}</div>
-  ${machStock()}`;
+  ${machStock()}
+  ${machCheckCard()}
+  ${purchaseCard('mc')}`;
 }
+function purchaseCard(kind){const mg=isMgr();const isMc=kind==='mc';const P=isMc?F.pm:F.p,fa=isMc?'pm':'p';const pm=matById(P.matId),pc=mcById(P.machId);
+  const list=S.purchases.filter(p=>isMc?!!p.machId:!p.machId);
+  return `<div class="card"><h3>${isMc?'تسجيل مشتريات مكائن ومعدات':'تسجيل مشتريات مواد (إدخال للمستودع)'}</h3>
+  <div class="row r-f" style="border:0;padding:0">
+    <div><label>التاريخ</label><input type="date" value="${esc(P.date)}" data-fm="${fa}" data-f="date"></div>
+    ${isMc?`<div><label>كود المكينة</label>${codeBox('R',pc?.code,'data-fm="pm" data-f="mcode"')}<div class="lt" id="pmcode"></div></div>
+    <div><label>المكينة</label><select data-fm="pm" data-f="machId">${opts(S.machines,P.machId,'— اختر —')}</select></div>`
+    :`<div><label>كود المادة</label>${codeBox('M',pm?.code,'data-fm="p" data-f="code"')}<div class="lt" id="pcode"></div></div>
+    <div><label>المادة</label><select data-fm="p" data-f="matId">${opts(S.materials,P.matId,'— اختر —')}</select></div>
+    <div><label>الكمية</label><input type="number" inputmode="decimal" min="0" value="${esc(P.qty)}" data-fm="p" data-f="qty"></div>
+    <div><label>الوحدة</label><select data-fm="p" data-f="unit">${unitOpts(pm?U[pm.pUnit].c:'v',P.unit)}</select></div>`}
+    <div><label>المبلغ المدفوع كاملاً</label><input type="number" inputmode="decimal" min="0" value="${esc(P.total)}" data-fm="${fa}" data-f="total"></div>
+    <div><label>دُفع من عند</label><select data-fm="${fa}" data-f="paidBy">${opts(S.receivers,P.paidBy,'— غير محدد —')}</select></div>
+    <div><label>المورد (اختياري)</label><input value="${esc(P.supplier||'')}" data-fm="${fa}" data-f="supplier"></div></div>
+    ${isMc?`<label class="chk"><input type="checkbox" data-fm="pm" data-f="reset"${P.reset===false?'':' checked'}> مكينة بديلة جديدة: صفّر عدّاد استخدامها وحدّث سعرها</label>`
+      :`<label class="chk"><input type="checkbox" data-fm="p" data-f="upd"${P.upd===false?'':' checked'}> حدّث سعر المادة بسعر هذه الشراء</label>`}
+    <div class="bar"><button class="btn" data-a="addpur" data-k="${kind}">+ ${isMc?'تسجيل شراء المكينة':'إضافة للمستودع'}</button></div>
+    ${list.length?`<details><summary>آخر المشتريات (${list.length})</summary><table class="mini">${list.slice().reverse().slice(0,60).map(p=>{const it=p.machId?mcById(p.machId):matById(p.matId);return `<tr><td>${esc(p.date)}</td><td>${badge(it)} ${esc(it?.name||'—')}</td>${isMc?'':`<td class="n">${fmt2(num(p.qty))} ${U[p.unit]?.n||''}</td>`}<td class="n">${fmt(num(p.total))}</td><td>${esc(p.supplier||'')}</td><td>${esc(rcById(p.paidBy)?.name||'')}</td><td>${mg?`<button class="x" data-a="delpur" data-id="${p.id}">×</button>`:''}</td></tr>`}).join('')}</table></details>`:''}</div>`}
+function machCheckCard(){const mg=isMgr();const K=F.mk,mc=mcById(K.machId);const x=mc?mcState(mc):null;
+  return `<div class="card"><h3>جرد فعلي للمكائن</h3><p class="note">افحص المكينة فعلياً: موجودة؟ حالتها؟ وإذا الفني قدّر كم مرة باقي لها فعلاً، اكتبه ويتعدّل رصيدها.</p>
+  <div class="row r-f" style="border:0;padding:0"><div><label>كود المكينة</label>${codeBox('R',mc?.code,'data-fm="mk" data-f="mcode"')}<div class="lt" id="mkcode"></div></div>
+  <div><label>المكينة</label><select data-fm="mk" data-f="machId">${opts(S.machines,K.machId,'— اختر —')}</select></div>
+  <div><label>الحالة</label><select data-fm="mk" data-f="cond">${['سليمة','تحتاج صيانة','عطلانة','مفقودة'].map(c=>`<option${c===K.cond?' selected':''}>${c}</option>`).join('')}</select></div>
+  <div><label>المرات المتبقية فعلياً (اختياري)</label><input type="number" inputmode="numeric" min="0" value="${esc(K.left)}" data-fm="mk" data-f="left" placeholder="${x&&x.life?fmt(x.left):''}"></div>
+  <div><label>ملاحظة</label><input value="${esc(K.note)}" data-fm="mk" data-f="note"></div></div>
+  ${x&&x.life?`<p class="note">الرصيد المحسوب الآن: <b>باقي ${fmt2(x.left)} مرة</b> من ${fmt(x.life)}</p>`:''}
+  <div class="bar"><button class="btn" data-a="addmk">تسجيل جرد المكينة</button></div>
+  ${S.mcChecks.length?`<details><summary>سجل جرد المكائن (${S.mcChecks.length})</summary><table class="mini">${S.mcChecks.slice().reverse().slice(0,60).map(c=>{const m=mcById(c.machId);return `<tr><td>${esc(c.date)}</td><td>${badge(m)} ${esc(m?.name||'—')}</td><td>${esc(c.cond)}</td><td class="n">${c.left!==''&&c.left!=null?'باقي '+fmt(num(c.left))+(c.diff?` (${c.diff>0?'+':''}${fmt(c.diff)})`:''):''}</td><td>${esc(c.note||'')}</td><td>${mg?`<button class="x" data-a="delmk" data-id="${c.id}">×</button>`:''}</td></tr>`}).join('')}</table></details>`:''}</div>`}
 function machStock(){const mg=isMgr();const list=S.machines.filter(m=>!m.archived);
   const rows=list.map(m=>{const i=S.machines.indexOf(m),x=mcState(m);
-    const st=!x.life?'<span class="st part">أدخل العمر بالمرات</span>':x.st==='out'?'<span class="st none">انتهى عمرها</span>':x.st==='low'?'<span class="st part">قربت تخلص — جهّز بديلها</span>':'<span class="st full">شغالة</span>';
+    const cond=m.cond&&m.cond!=='سليمة'?` <span class="st ${m.cond==='تحتاج صيانة'?'part':'none'}">${esc(m.cond)}</span>`:'';const st=(!x.life?'<span class="st part">أدخل العمر بالمرات</span>':x.st==='out'?'<span class="st none">انتهى عمرها</span>':x.st==='low'?'<span class="st part">قربت تخلص — جهّز بديلها</span>':'<span class="st full">شغالة</span>')+cond;
     return `<div class="row r-stk"><div class="c1"><b>${esc(m.name||'بدون اسم')}</b>${badge(m)} ${st}
       ${x.life?`<div class="bar2"><i style="width:${x.pct.toFixed(1)}%;background:${x.st==='ok'?'var(--teal)':x.st==='low'?'var(--acc)':'var(--red)'}"></i></div>
       <div class="lt" style="margin-top:2px">استُخدمت <b>${fmt2(x.used)}</b> من ${fmt(x.life)} مرة = <b class="${x.st!=='ok'?'neg':''}">الباقي ${fmt2(x.left)} مرة</b> لين تحتاج بديلها${mg?` · المتبقي من سعرها ${money(Math.max(0,num(m.price)-num(m.salvage)-mcRecovered(m)))}`:''}
-      ${m.supplier||m.supplierPhone?`<br>🛒 تُشترى من: <b>${esc(m.supplier||'')}</b>${m.supplierPhone?` · <span dir="ltr">${esc(m.supplierPhone)}</span>`:''}${mg&&num(m.price)?` · آخر سعر ${money(num(m.price))}`:''}`:''}</div>`:''}</div>
+</div>`:''}</div>
       <div><label>نبّهني إذا باقي (مرة)</label><input type="number" inputmode="numeric" min="0" value="${esc(m.alertUses??'')}" placeholder="${x.life?mcAlertAt(m):''}" data-mc="${i}" data-f="alertUses"></div>
-      <div><label>من وين نشتريها (المورد)</label><input value="${esc(m.supplier||'')}" data-mc="${i}" data-f="supplier" placeholder="اسم المحل / الشركة"></div>
-      <div class="c1"><label>رقم المورد (اختياري)</label><input value="${esc(m.supplierPhone||'')}" inputmode="tel" dir="ltr" data-mc="${i}" data-f="supplierPhone"></div></div>`}).join('');
+</div>`}).join('');
   return `<div class="card"><h3>مستودع المكائن</h3>
-  <p class="note">كم باقي لكل مكينة من عمرها (بعدد المرات) قبل ما تحتاج تشتري بدالها. حدّد متى يجيك التنبيه، ومن وين تشتري البديل. إذا ما حددت رقم التنبيه، يجيك لما يتبقى 10% من عمرها.</p>
+  <p class="note">كم باقي لكل مكينة من عمرها (بعدد المرات) قبل ما تحتاج تشتري بدالها. حدّد متى يجيك التنبيه. إذا ما حددت رقم التنبيه، يجيك لما يتبقى 10% من عمرها.</p>
   ${rows||'<div class="empty">سجّل المكائن من تبويب «المواد والمكائن»</div>'}</div>`}
 
 /* ---------- team ---------- */
@@ -659,7 +678,7 @@ function reportView(){
   const paid=sum(pays,pBase);
   const owing=[...S.jobs,...S.contracts].map(d=>[d,totals(d)]).filter(([d,t])=>t.remaining>0.5).sort((a,b)=>b[1].remaining-a[1].remaining);
   const owe=sum(owing,x=>x[1].remaining);
-  const purch=sum(S.purchases.filter(p=>set.has(ym(p.date))),p=>num(p.total));
+  const purch=sum(S.purchases.filter(p=>!p.machId&&set.has(ym(p.date))),p=>num(p.total));
   const exp=sum(S.cash.filter(c=>c.type==='مصروف'&&set.has(ym(c.date))),c=>num(c.amount)*rateOf(c.currency));
   const grp=f=>{const o={};pays.forEach(p=>{const k=f(p);o[k]=(o[k]||0)+pBase(p)});return Object.entries(o).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${fmt(v)}</td></tr>`).join('')};
   const mg=T.rev?T.net/T.rev*100:0;
@@ -672,7 +691,7 @@ function reportView(){
   <div class="kpi"><small>التكاليف المباشرة</small><div>${money(T.cost)}</div></div><div class="kpi"><small>الربح قبل الثابتة</small><div>${money(T.gross)}</div></div><div class="kpi"><small>المصاريف الثابتة</small><div>${money(T.fixed)}</div></div></div>
   <div class="kpis"><div class="kpi"><small>الأجور</small><div>${money(T.w)}</div></div><div class="kpi"><small>استهلاك المواد</small><div>${money(T.ma)}</div></div><div class="kpi"><small>استهلاك المكائن</small><div>${money(T.mc)}</div></div><div class="kpi"><small>مصاريف أخرى</small><div>${money(T.o)}</div></div></div>
   <div class="kpis"><div class="kpi"><small>المحصّل — ${per}</small><div class="pos">${money(paid)}</div></div><div class="kpi"><small>المتبقي على العملاء (الكل)</small><div class="${owe>0?'neg':''}">${money(owe)}</div></div><div class="kpi"><small>مشتريات المواد — ${per}</small><div>${money(purch)}</div></div><div class="kpi"><small>مصروفات من الصندوق — ${per}</small><div>${money(exp)}</div></div></div>
-  ${(()=>{const openVal=sum(S.materials,m=>num(m.openQty)*U[bigOf(m)].f*cpb(m)),purAll=sum(S.purchases,p=>num(p.total)),stockNow=sum(S.materials.filter(m=>!m.archived),m=>stockOf(m).value),mcAll=sum(S.machines,m=>num(m.price)),mcLeft=sum(S.machines.filter(m=>!m.archived),m=>Math.max(0,num(m.price)-num(m.salvage)-mcRecovered(m)));
+  ${(()=>{const openVal=sum(S.materials,m=>num(m.openQty)*U[bigOf(m)].f*cpb(m)),purAll=sum(S.purchases.filter(p=>!p.machId),p=>num(p.total)),stockNow=sum(S.materials.filter(m=>!m.archived),m=>stockOf(m).value),mcAll=sum(S.machines,m=>m.initPrice!=null?num(m.initPrice):num(m.price))+sum(S.purchases.filter(p=>p.machId),p=>num(p.total)),mcLeft=sum(S.machines.filter(m=>!m.archived),m=>Math.max(0,num(m.price)-num(m.salvage)-mcRecovered(m)));
   return `<div class="card"><h3>رأس المال في المواد والمكائن</h3><p class="note">للعلم فقط — ما يدخل في أي حسبة ربح. من أول يوم لين اليوم.</p>
   <div class="kpis" style="margin:8px 0 0"><div class="kpi"><small>إجمالي ما دفعته في المواد</small><div>${money(openVal+purAll)}</div><small>رصيد افتتاحي ${money(openVal)} + مشتريات ${money(purAll)}</small></div>
   <div class="kpi"><small>قيمة المواد الموجودة الآن في المستودع</small><div>${money(stockNow)}</div></div>
@@ -726,7 +745,7 @@ function xlRows(x){const R=v=>typeof v==='number'?Math.round(v):v;
   if(x==='cash')return [['الشخص','التاريخ','البيان','العملة','المبلغ'],...ledger().map(e=>[rcById(e.pid)?.name||'غير محدد',e.date,e.desc,e.cur,Math.round(e.amt)])];
   if(x==='quotes')return [['رقم العرض','التاريخ','العميل','المساحة','الساعات','التكلفة','السعر','الربح المتوقع'],...S.quotes.map(q=>{const t=totals(q);return [invNo(q),q.date,q.client,num(q.area),num(q.hours),t.cost,t.price,t.net].map(R)})];
   if(x==='stock')return [['المادة','الوحدة','الرصيد','حد التنبيه','القيمة','الحالة'],...S.materials.filter(m=>!m.archived).map(m=>{const s=stockOf(m);return [m.name,U[bigOf(m)].n,+s.big.toFixed(2),s.min,Math.round(s.value),s.big<=0?'خلصت':s.min>0&&s.big<=s.min?'قربت تخلص':'متوفرة']})];
-  if(x==='purch')return [['التاريخ','المادة','الكمية','الوحدة','المبلغ','دُفع من','المورد'],...S.purchases.map(p=>[p.date,matById(p.matId)?.name||'',num(p.qty),U[p.unit]?.n||'',num(p.total),rcById(p.paidBy)?.name||'',p.supplier||''])];
+  if(x==='purch')return [['التاريخ','النوع','الكود','الصنف','الكمية','الوحدة','المبلغ','دُفع من','المورد'],...S.purchases.map(p=>{const it=p.machId?mcById(p.machId):matById(p.matId);return [p.date,p.machId?'مكينة':'مادة',it?.code||'',it?.name||'',num(p.qty),p.machId?'':(U[p.unit]?.n||''),num(p.total),rcById(p.paidBy)?.name||'',p.supplier||'']})];
   if(x==='mats')return [['المادة','حجم العبوة','الوحدة','سعر العبوة','السعر لكل كيلو/لتر/حبة'],...S.materials.map(m=>{const c=cpb(m),cat=U[m.pUnit].c;return [m.name,m.pQty,U[m.pUnit].n,m.pPrice,Math.round(cat==='c'?c:c*1000)]})];
   if(x==='mc')return [['الكود','المكينة','سعر الشراء','تاريخ الشراء','العمر بعدد المرات','تكلفة المرة','مرات الاستخدام','المرات المتبقية','المتبقي من سعرها'],...S.machines.map(m=>{const u=mcUsage(m);return [m.code||'',m.name,num(m.price),m.date,num(m.life),Math.round(mDay(m)),u.uses,Math.max(0,num(m.life)-u.uses),Math.round(Math.max(0,num(m.price)-num(m.salvage)-mcRecovered(m)))]})];
   if(x==='staff')return [['العامل','الوظيفة','الأجر اليومي','أيام العمل','المستحق','المدفوع والسلف','الخصومات','الرصيد (له)'],...S.staff.map(s=>{const t=staffStat(s);return [s.name,roleById(s.roleId)?.name||'',num(s.wage),t.days,t.earned,t.paid,t.ded,t.bal].map(R)})];
@@ -783,7 +802,19 @@ app.addEventListener('click',async e=>{
   else if(a==='unarch'){const it=S[b.dataset.l][+b.dataset.i];if(it){delete it.archived;save();render()}}
   else if(a==='addcur'){S.settings.currencies.push({code:'',rate:0});save();render()}
   else if(a==='delcur'){if(!confirmTap(b))return;S.settings.currencies.splice(+b.dataset.i,1);save();render()}
-  else if(a==='addpur'){const p=F.p,m=matById(p.matId);if(!m||num(p.qty)<=0){toast('اختر المادة وأدخل الكمية');return}
+  else if(a==='addmk'){const K=F.mk,mc=mcById(K.machId);if(!mc){toast('اختر المكينة');return}
+    const rec={id:uid(),date:today(),machId:mc.id,cond:K.cond,left:K.left===''?'':num(K.left),note:K.note};
+    if(K.left!==''&&num(mc.life)){const x=mcState(mc);rec.diff=num(K.left)-x.left;mc.useOff=num(mc.useOff)+rec.diff}
+    mc.cond=K.cond;S.mcChecks.push(rec);F.mk={machId:'',cond:'سليمة',left:'',note:''};save();render();toast('تم تسجيل الجرد')}
+  else if(a==='delmk'){if(!confirmTap(b))return;S.mcChecks=S.mcChecks.filter(x=>x.id!==b.dataset.id);save();render()}
+  else if(a==='addpur'){const p=b.dataset.k==='mc'?F.pm:F.p;
+    if(b.dataset.k==='mc'){const mc=mcById(p.machId);if(!mc||num(p.total)<=0){toast('اختر المكينة وأدخل المبلغ');return}
+      S.purchases.push({id:uid(),date:p.date||today(),machId:mc.id,qty:1,total:num(p.total),supplier:p.supplier,paidBy:p.paidBy||''});
+      if(mc.initPrice==null)mc.initPrice=num(mc.price);
+      if(p.reset!==false){const old=mDay(mc);S.jobs.forEach(j=>j.machines.forEach(l=>{if(l.machId===mc.id&&l.cpu==null)l.cpu=old}));mc.useOff=mcUsage(mc).uses;mc.price=num(p.total);mc.date=p.date||today();mc.recOff=mcRecAll(mc);mc.cond='سليمة'}
+      if(p.supplier)mc.supplier=p.supplier;
+      F.pm={date:p.date,machId:'',total:'',supplier:'',paidBy:p.paidBy,reset:p.reset};save();render();toast('تم تسجيل شراء المكينة');return}
+    const m=matById(p.matId);if(!m||num(p.qty)<=0){toast('اختر المادة وأدخل الكمية');return}
     S.purchases.push({id:uid(),date:p.date||today(),matId:m.id,qty:num(p.qty),unit:p.unit,total:num(p.total),supplier:p.supplier,paidBy:p.paidBy||''});
     if(p.upd!==false&&num(p.total)>0){m.pQty=num(p.qty);m.pUnit=p.unit;m.pPrice=num(p.total)}
     F.p={date:p.date,matId:'',qty:'',unit:'l',total:'',supplier:p.supplier,upd:p.upd,paidBy:p.paidBy};save();render();toast('أُضيفت للمستودع')}
@@ -826,11 +857,18 @@ async function onField(e){
   if(el.dataset.st){S.settings[el.dataset.st]=v;save();if(e.type==='change')render();return}
   if(el.dataset.su!=null){const m=S.materials[+el.dataset.su];const old=bigOf(m);const fct=U[old].f/U[el.value].f;if(num(m.openQty))m.openQty=+(num(m.openQty)*fct).toFixed(4);if(num(m.minQty))m.minQty=+(num(m.minQty)*fct).toFixed(4);m.sUnit=el.value;save();render();return}
   if(el.dataset.cur!=null){S.settings.currencies[+el.dataset.cur][f]=v;save();if(e.type==='change')render();return}
+  if(el.dataset.fm==='mk'&&f==='mcode'){const dg=digits(el.value);if(dg!==el.value)el.value=dg;const r=findByCode(dg,S.machines);const lt=document.getElementById('mkcode');
+    if(r.m&&(r.unique||e.type==='change')){F.mk.machId=r.m.id;render();toast('✓ '+r.m.name);return}
+    if(lt)lt.innerHTML=!dg?'':r.m?'✓ <b>'+esc(r.m.name)+'</b>':'<span class="neg">لا توجد مكينة بهذا الكود</span>';return}
+  if(el.dataset.fm==='pm'&&f==='mcode'){const dg=digits(el.value);if(dg!==el.value)el.value=dg;const r=findByCode(dg,S.machines);const lt=document.getElementById('pmcode');
+    if(r.m&&(r.unique||e.type==='change')){F.pm.machId=r.m.id;render();const q=app.querySelector('[data-fm="pm"][data-f="total"]');if(q)q.focus();toast('✓ '+r.m.name);return}
+    if(lt)lt.innerHTML=!dg?'':r.m?'✓ <b>'+esc(r.m.name)+'</b>':'<span class="neg">لا توجد مكينة بهذا الكود</span>';return}
   if(el.dataset.fm&&f==='code'){const fm=F[el.dataset.fm];const dg=digits(el.value);if(dg!==el.value)el.value=dg;const r=findByCode(dg);const lt=document.getElementById(el.dataset.fm==='p'?'pcode':'ccode');
     if(r.m&&(r.unique||e.type==='change')){fm.matId=r.m.id;if(el.dataset.fm==='p')fm.unit=r.m.pUnit;render();const q=app.querySelector(`[data-fm="${el.dataset.fm}"][data-f="qty"]`);if(q)q.focus();toast('✓ '+r.m.name);return}
     if(lt)lt.innerHTML=!dg?'':r.m?'✓ <b>'+esc(r.m.name)+'</b>':'<span class="neg">لا توجد مادة بهذا الكود</span>';return}
   if(el.dataset.fm){const fm=F[el.dataset.fm];fm[f]=el.type==='checkbox'?el.checked:el.value;
     if(f==='matId'){const m=matById(el.value);if(m&&el.dataset.fm==='p')fm.unit=m.pUnit;render()}
+    if(f==='machId')render();
     if(el.dataset.fm==='cm'&&f==='type')render();return}
   for(const k in LISTS){if(el.dataset[k]!=null){const o=S[LISTS[k]][+el.dataset[k]];const oldSU=k==='m'?bigOf(o):null;o[f]=v;
     if(k==='m'&&f==='pUnit'&&U[v]){o.sUnit=v;if(e.type==='change'){save();render();return}}
@@ -856,7 +894,7 @@ async function onField(e){
   save();updTicket();
 }
 app.addEventListener('input',e=>{if(e.target.tagName!=='SELECT'&&e.target.type!=='checkbox')onField(e)});
-app.addEventListener('change',e=>{if(e.target.dataset.f==='code'||e.target.tagName==='SELECT'||e.target.type==='checkbox'||e.target.dataset.st||e.target.dataset.cur!=null||e.target.type==='date'||e.target.dataset.m!=null||e.target.dataset.mc!=null)onField(e)});
+app.addEventListener('change',e=>{if(e.target.dataset.f==='code'||e.target.dataset.f==='mcode'||e.target.tagName==='SELECT'||e.target.type==='checkbox'||e.target.dataset.st||e.target.dataset.cur!=null||e.target.type==='date'||e.target.dataset.m!=null||e.target.dataset.mc!=null)onField(e)});
 app.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender){const a=document.activeElement;if(!(a&&app.contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))){migrate();render()}}},50));
 window.addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(t&&t!==tab&&TABS.includes(t))go(t)});
 render();
