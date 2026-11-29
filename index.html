@@ -569,6 +569,7 @@ function stockView(){
   const pm=matById(F.p.matId),cm=matById(F.c.matId);
   const total=sum(S.materials,m=>stockOf(m).value);
   return `${al.length?`<div class="alert${al.some(([m,s])=>s.big<=0)?' r':''}">⚠ ${al.map(([m,s])=>`<b>${esc(m.name)}</b>: ${s.big<=0?'خلصت':'باقي '+fmt2(s.big)+' '+U[bigOf(m)].n}`).join(' · ')}</div>`:''}
+  ${(()=>{const ma=mcAlerts();return ma.length?`<div class="alert r">⚠ <b>مكائن:</b> ${ma.map(([m,x])=>`<b>${esc(m.name)}</b>: ${x.left<=0?'انتهى عمرها':'باقي '+fmt(x.left)+' مرة'}`).join(' · ')}</div>`:''})()}
   ${mg?(()=>{const mcv=sum(S.machines.filter(m=>!m.archived),m=>num(m.price));return `<div class="card" style="border:2px solid var(--teal)"><h3>رصيد المستودع الكلي</h3><div class="big num" style="font-size:clamp(28px,7vw,40px);font-weight:700;color:var(--teal2)">${money(total+mcv)}</div>
   <div class="lt" style="margin-top:4px">مواد <b>${money(total)}</b> + مكائن <b>${money(mcv)}</b></div></div>`})():''}
   <div class="card"><h3>مستودع المواد</h3>${mg?`<p class="stkval">رصيد المواد: ${money(total)}</p>`:''}
