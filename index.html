@@ -623,7 +623,7 @@ function machStock(){const mg=isMgr();const list=S.machines.filter(m=>!m.archive
       <div><label>نبّهني إذا باقي (مرة)</label><input type="number" inputmode="numeric" min="0" value="${esc(m.alertUses??'')}" placeholder="${x.life?mcAlertAt(m):''}" data-mc="${i}" data-f="alertUses"></div>
 </div>`}).join('');
   const mcv=sum(list,m=>num(m.price)),mcl=sum(list,m=>Math.max(0,num(m.price)-num(m.salvage)-mcRecovered(m)));
-  return `<div class="card"><h3>مستودع المكائن</h3>${mg?`<p class="stkval">رصيد المستودع: ${money(mcv)}</p><p class="lt" style="margin:-6px 0 10px;font-size:15px">القيمة المتبقية بعد الاستخدام: <b>${money(mcl)}</b></p>`:''}
+  return `<div class="card"><h3>مستودع المكائن</h3>${mg?`<p class="stkval">رصيد المكائن: ${money(mcv)}</p><p class="lt" style="margin:-6px 0 10px;font-size:15px">القيمة المتبقية بعد الاستخدام: <b>${money(mcl)}</b></p>`:''}
   <p class="note">كم باقي لكل مكينة من عمرها (بعدد المرات) قبل ما تحتاج تشتري بدالها. حدّد متى يجيك التنبيه. إذا ما حددت رقم التنبيه، يجيك لما يتبقى 10% من عمرها.</p>
   ${rows||'<div class="empty">سجّل المكائن من تبويب «المواد والمكائن»</div>'}</div>`}
 
