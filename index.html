@@ -61,7 +61,7 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 .r-mat{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr) auto}
 .r-role{grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto}
 .r-st{grid-template-columns:minmax(0,1.6fr) minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.2fr) auto}
-.r-mc{grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr)) auto}
+.r-mc{grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr)) auto}
 .r-mu{grid-template-columns:minmax(0,.9fr) minmax(0,2fr) minmax(0,1fr) auto}
 .r-rc{grid-template-columns:minmax(0,1fr) auto}
 .r-stk{grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr)}
@@ -74,7 +74,7 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
  .r-m{grid-template-columns:repeat(2,minmax(0,1fr)) auto}.r-m>.c1{grid-column:2/4}
  .r-mu{grid-template-columns:repeat(2,minmax(0,1fr)) auto}.r-mu>.c1{grid-column:2/4}.r-mu>.x{grid-column:3}
  .r-mat,.r-st{grid-template-columns:repeat(3,minmax(0,1fr))}.r-mat>.c1,.r-st>.c1{grid-column:1/3}.r-mat>.x,.r-st>.x{grid-row:1;grid-column:3;justify-self:end}
- .r-mc{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) auto}
+ .r-mc{grid-template-columns:repeat(2,minmax(0,1fr))}.r-mc>.x{grid-column:2;justify-self:end}
  .r-o{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto}
  header p .sub{display:none}
  .kpi.wrap div{white-space:normal;font-size:15px}.r-mc>.c1{grid-column:1/-1}
@@ -309,8 +309,9 @@ function stockOf(m){const f=U[bigOf(m)].f;const open=num(m.openQty)*f;
   const loss=sum(S.adjusts.filter(a=>a.matId===m.id),a=>num(a.base));
   const base=open+purch-usedJ-usedC-loss;
   return {f,base,big:base/f,open,purch,usedJ,usedC,loss,min:num(m.minQty),value:Math.max(0,base)*cpb(m)}}
-function mcAlertAt(m){const life=num(m.life);if(!life)return 0;return m.alertUses!=null&&m.alertUses!==''?num(m.alertUses):Math.ceil(life*0.1)}
-function mcState(m){const life=num(m.life);if(!life)return {life:0};const used=Math.max(0,mcUsage(m).uses-num(m.useOff)),left=Math.max(0,life-used),at=mcAlertAt(m);return {life,used,left,at,pct:Math.min(100,used/life*100),st:left<=0?'out':left<=at?'low':'ok'}}
+const mcN=m=>Math.max(1,Math.round(num(m.count))||1);
+function mcAlertAt(m){const life=num(m.life)*mcN(m);if(!life)return 0;return m.alertUses!=null&&m.alertUses!==''?num(m.alertUses):Math.ceil(life*0.1)}
+function mcState(m){const n=mcN(m),life=num(m.life)*n;if(!life)return {life:0,n};const used=Math.max(0,mcUsage(m).uses-num(m.useOff)),left=Math.max(0,life-used),at=mcAlertAt(m);return {n,unitLife:num(m.life),value:num(m.price)*n,remVal:mDay(m)*left,rec:mDay(m)*used,life,used,left,at,pct:Math.min(100,used/life*100),st:left<=0?'out':left<=at?'low':'ok'}}
 function mcAlerts(){return S.machines.filter(m=>m.name&&!m.archived).map(m=>[m,mcState(m)]).filter(([m,x])=>x.life&&x.st!=='ok')}
 function stockAlerts(){return S.materials.filter(m=>m.name&&!m.archived).map(m=>[m,stockOf(m)]).filter(([m,s])=>s.big<=0||(s.min>0&&s.big<=s.min))}
 
@@ -346,7 +347,7 @@ const USED={materials:id=>docsAll().some(d=>d.mats.some(l=>l.matId===id))||S.pur
 let tab=(location.hash||'').slice(1);const TABS=['quotes','contracts','jobs','cash','stock','mats','team','fixed','report','settings'];if(!TABS.includes(tab))tab='quotes';
 let edit=null;
 if(tab==='quotes'&&S.isSample&&S.quotes[0])edit={kind:'quote',id:S.quotes[0].id};
-const F={p:{date:today(),matId:'',qty:'',unit:'l',total:'',supplier:'',paidBy:''},pm:{date:today(),machId:'',total:'',supplier:'',paidBy:''},mk:{machId:'',cond:'سليمة',left:'',note:''},c:{matId:'',qty:'',note:''},sp:{staffId:'',date:today(),amount:'',type:'دفع أجر',note:'',paidBy:''},cm:{type:'تسليم',from:'',to:'',amount:'',currency:'',date:today(),note:''}};
+const F={p:{date:today(),matId:'',qty:'',unit:'l',total:'',supplier:'',paidBy:''},pm:{date:today(),machId:'',qty:1,mode:'add',total:'',supplier:'',paidBy:''},mk:{machId:'',cond:'سليمة',left:'',note:''},c:{matId:'',qty:'',note:''},sp:{staffId:'',date:today(),amount:'',type:'دفع أجر',note:'',paidBy:''},cm:{type:'تسليم',from:'',to:'',amount:'',currency:'',date:today(),note:''}};
 let rMonth='all';
 const app=document.getElementById('app'),ov=document.getElementById('ov');
 function toast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2400)}
@@ -532,7 +533,8 @@ function matsView(){
   <div class="card"><h3>المكائن والمعدات<button class="btn y" data-a="addmc">+ مكينة</button></h3>
   <p class="note">سعر الشراء ÷ العمر بعدد المرات = تكلفة المرة الواحدة. كل مرة تستخدم المكينة في خدمة، تنضاف تكلفتها على الخدمة وتنخصم من سعر المكينة.</p>
   ${S.machines.map((m,i)=>m.archived?archRow(m.name,'machines',i):`<div class="row r-mc"><div class="c1 nm"><div><label>كود المكينة</label><div class="codero">${esc(m.code||'—')}</div></div><div><label>اسم المكينة</label><input value="${esc(m.name)}" data-mc="${i}" data-f="name"></div></div>
-    <div><label>سعر الشراء</label><input type="number" inputmode="decimal" min="0" value="${esc(m.price)}" data-mc="${i}" data-f="price"></div>
+    <div><label>سعر الحبة</label><input type="number" inputmode="decimal" min="0" value="${esc(m.price)}" data-mc="${i}" data-f="price"></div>
+    <div><label>العدد</label><input type="number" inputmode="numeric" min="1" step="1" value="${esc(m.count??1)}" data-mc="${i}" data-f="count"></div>
     <div><label>العمر بعدد المرات</label><input type="number" inputmode="numeric" min="1" step="1" value="${esc(m.life??'')}" data-mc="${i}" data-f="life" placeholder="مثلاً 300"></div>
     <div><label>تكلفة المرة (تلقائي)</label><div class="codero" style="background:var(--line);color:var(--ink);font-size:15px" id="mcu${i}">${mDay(m)?fmt(mDay(m)):'—'}</div></div>
     <button class="x" data-a="dl" data-l="machines" data-i="${i}" aria-label="حذف">×</button>
@@ -547,11 +549,11 @@ function mcText(m){const dup=m.code&&S.machines.some(x=>x!==m&&x.code===m.code)?
 function mcRecovered(m){return mcRecAll(m)-num(m.recOff)}
 function mcRecAll(m){return sum(S.jobs,j=>sum(j.machines.filter(l=>l.machId===m.id),l=>num(l.uses)*(l.cpu!=null?num(l.cpu):mDay(m))))+sum(S.contracts,c=>cMonths(c).length*sum(c.machines.filter(l=>l.machId===m.id),l=>num(l.uses)*mDay(m)))}
 function mcText0(m){const c=mDay(m);if(!c)return 'أدخل سعر الشراء والعمر الافتراضي بعدد المرات';
-  const u=mcUsage(m),life=num(m.life),usedNow=Math.max(0,u.uses-num(m.useOff)),left=Math.max(0,life-usedNow),rec=Math.min(mcRecovered(m),num(m.price)-num(m.salvage));
+  const u=mcUsage(m),x=mcState(m),life=x.life,usedNow=x.used,left=x.left,rec=x.rec;
   const pct=life?Math.min(100,usedNow/life*100):0;
-  return `تكلفة المرة: <b>${money(c)}</b> (${fmt(num(m.price)-num(m.salvage))} ÷ ${fmt(life)} مرة)
+  return `تكلفة المرة: <b>${money(c)}</b> (${fmt(num(m.price)-num(m.salvage))} ÷ ${fmt(num(m.life))} مرة)${x.n>1?` · العدد <b>${x.n}</b> → إجمالي العمر ${fmt(life)} مرة · قيمتها كلها <b>${money(x.value)}</b>`:''}
   <br>🔧 استُخدمت <b>${fmt2(usedNow)} مرة</b> من ${fmt(life)} · باقي <b class="${left<=mcAlertAt(m)?'neg':''}">${fmt2(left)} مرة</b> (${pct.toFixed(0)}% من عمرها)${life&&left<=mcAlertAt(m)?' <span class="st none">قربت تخلص عمرها</span>':''}
-  <br>خُصم من سعرها: <b>${money(rec)}</b> · المتبقي من سعرها: <b>${money(Math.max(0,num(m.price)-num(m.salvage)-rec))}</b> · هذا الشهر: <b>${fmt2(u.monthUses)} مرة</b>
+  <br>خُصم من قيمتها: <b>${money(rec)}</b> · المتبقي من قيمتها: <b>${money(x.remVal)}</b> · هذا الشهر: <b>${fmt2(u.monthUses)} مرة</b>
   ${u.log.length?`<details><summary>سجل استخدام المكينة</summary><table class="mini">${u.log.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="n">${fmt2(r[2])} مرة</td></tr>`).join('')}</table></details>`:''}`}
 function mcUsage(m){const log=[];let uses=0,monthUses=0;const cm=curYM();
   S.jobs.forEach(j=>j.machines.filter(l=>l.machId===m.id&&num(l.uses)>0).forEach(l=>{uses+=num(l.uses);if(ym(j.date)===cm)monthUses+=num(l.uses);log.push([j.date||'',(j.invNo?'عمل '+pad3(j.invNo)+' · ':'')+(j.client||''),num(l.uses)])}));
@@ -570,7 +572,7 @@ function stockView(){
   const total=sum(S.materials,m=>stockOf(m).value);
   return `${al.length?`<div class="alert${al.some(([m,s])=>s.big<=0)?' r':''}">⚠ ${al.map(([m,s])=>`<b>${esc(m.name)}</b>: ${s.big<=0?'خلصت':'باقي '+fmt2(s.big)+' '+U[bigOf(m)].n}`).join(' · ')}</div>`:''}
   ${(()=>{const ma=mcAlerts();return ma.length?`<div class="alert r">⚠ <b>مكائن:</b> ${ma.map(([m,x])=>`<b>${esc(m.name)}</b>: ${x.left<=0?'انتهى عمرها':'باقي '+fmt(x.left)+' مرة'}`).join(' · ')}</div>`:''})()}
-  ${mg?(()=>{const mcv=sum(S.machines.filter(m=>!m.archived),m=>num(m.price));return `<div class="card" style="border:2px solid var(--teal)"><h3>رصيد المستودع الكلي</h3><div class="big num" style="font-size:clamp(28px,7vw,40px);font-weight:700;color:var(--teal2)">${money(total+mcv)}</div>
+  ${mg?(()=>{const mcv=sum(S.machines.filter(m=>!m.archived),m=>num(m.price)*mcN(m));return `<div class="card" style="border:2px solid var(--teal)"><h3>رصيد المستودع الكلي</h3><div class="big num" style="font-size:clamp(28px,7vw,40px);font-weight:700;color:var(--teal2)">${money(total+mcv)}</div>
   <div class="lt" style="margin-top:4px">مواد <b>${money(total)}</b> + مكائن <b>${money(mcv)}</b></div></div>`})():''}
   <div class="card"><h3>مستودع المواد</h3>${mg?`<p class="stkval">رصيد المواد: ${money(total)}</p>`:''}
   <p class="note">الرصيد = الافتتاحي + المشتريات − المستخدم في الأعمال المنفذة − المستخدم في العقود الشهرية − فروقات الجرد. حدّد لكل مادة الكمية اللي تبغى تنبيه عندها، ويظهر التنبيه في كل الصفحات.</p>${rows||'<div class="empty">سجّل المواد أولاً</div>'}</div>
@@ -592,7 +594,8 @@ function purchaseCard(kind){const mg=isMgr();const isMc=kind==='mc';const P=isMc
   <div class="row r-f" style="border:0;padding:0">
     <div><label>التاريخ</label><input type="date" value="${esc(P.date)}" data-fm="${fa}" data-f="date"></div>
     ${isMc?`<div><label>كود المكينة</label>${codeBox('R',pc?.code,'data-fm="pm" data-f="mcode"')}<div class="lt" id="pmcode"></div></div>
-    <div><label>المكينة</label><select data-fm="pm" data-f="machId">${opts(S.machines,P.machId,'— اختر —')}</select></div>`
+    <div><label>المكينة</label><select data-fm="pm" data-f="machId">${opts(S.machines,P.machId,'— اختر —')}</select></div>
+    <div><label>العدد</label><input type="number" inputmode="numeric" min="1" step="1" value="${esc(P.qty||1)}" data-fm="pm" data-f="qty"></div>`
     :`<div><label>كود المادة</label>${codeBox('M',pm?.code,'data-fm="p" data-f="code"')}<div class="lt" id="pcode"></div></div>
     <div><label>المادة</label><select data-fm="p" data-f="matId">${opts(S.materials,P.matId,'— اختر —')}</select></div>
     <div><label>الكمية</label><input type="number" inputmode="decimal" min="0" value="${esc(P.qty)}" data-fm="p" data-f="qty"></div>
@@ -600,10 +603,10 @@ function purchaseCard(kind){const mg=isMgr();const isMc=kind==='mc';const P=isMc
     <div><label>المبلغ المدفوع كاملاً</label><input type="number" inputmode="decimal" min="0" value="${esc(P.total)}" data-fm="${fa}" data-f="total"></div>
     <div><label>دُفع من عند</label><select data-fm="${fa}" data-f="paidBy">${opts(S.receivers,P.paidBy,'— غير محدد —')}</select></div>
     <div><label>المورد (اختياري)</label><input value="${esc(P.supplier||'')}" data-fm="${fa}" data-f="supplier"></div></div>
-    ${isMc?`<label class="chk"><input type="checkbox" data-fm="pm" data-f="reset"${P.reset===false?'':' checked'}> مكينة بديلة جديدة: صفّر عدّاد استخدامها وحدّث سعرها</label>`
+    ${isMc?`<div class="chips" style="margin:6px 0"><button class="btn sm ${P.mode==='replace'?'alt':''}" data-a="pmmode" data-v="add">زيادة العدد (حبات إضافية)</button><button class="btn sm ${P.mode==='replace'?'':'alt'}" data-a="pmmode" data-v="replace">بديلة لحبات خلص عمرها</button></div><p class="note">${P.mode==='replace'?'يرجع عمر الحبات المستبدلة كامل، والعدد ما يتغيّر.':'ينضاف العدد على الموجود، ويزيد إجمالي عمرها.'}</p>`
       :`<label class="chk"><input type="checkbox" data-fm="p" data-f="upd"${P.upd===false?'':' checked'}> حدّث سعر المادة بسعر هذه الشراء</label>`}
     <div class="bar"><button class="btn" data-a="addpur" data-k="${kind}">+ ${isMc?'تسجيل شراء المكينة':'إضافة للمستودع'}</button></div>
-    ${list.length?`<details><summary>آخر المشتريات (${list.length})</summary><table class="mini">${list.slice().reverse().slice(0,60).map(p=>{const it=p.machId?mcById(p.machId):matById(p.matId);return `<tr><td>${esc(p.date)}</td><td>${badge(it)} ${esc(it?.name||'—')}</td>${isMc?'':`<td class="n">${fmt2(num(p.qty))} ${U[p.unit]?.n||''}</td>`}<td class="n">${fmt(num(p.total))}</td><td>${esc(p.supplier||'')}</td><td>${esc(rcById(p.paidBy)?.name||'')}</td><td>${mg?`<button class="x" data-a="delpur" data-id="${p.id}">×</button>`:''}</td></tr>`}).join('')}</table></details>`:''}</div>`}
+    ${list.length?`<details><summary>آخر المشتريات (${list.length})</summary><table class="mini">${list.slice().reverse().slice(0,60).map(p=>{const it=p.machId?mcById(p.machId):matById(p.matId);return `<tr><td>${esc(p.date)}</td><td>${badge(it)} ${esc(it?.name||'—')}</td>${isMc?`<td class="n">${fmt(num(p.qty)||1)} حبة${p.mode==='replace'?' (بديلة)':''}</td>`:`<td class="n">${fmt2(num(p.qty))} ${U[p.unit]?.n||''}</td>`}<td class="n">${fmt(num(p.total))}</td><td>${esc(p.supplier||'')}</td><td>${esc(rcById(p.paidBy)?.name||'')}</td><td>${mg?`<button class="x" data-a="delpur" data-id="${p.id}">×</button>`:''}</td></tr>`}).join('')}</table></details>`:''}</div>`}
 function machCheckCard(){const mg=isMgr();const K=F.mk,mc=mcById(K.machId);const x=mc?mcState(mc):null;
   return `<div class="card"><h3>جرد فعلي للمكائن</h3><p class="note">افحص المكينة فعلياً: موجودة؟ حالتها؟ وإذا الفني قدّر كم مرة باقي لها فعلاً، اكتبه ويتعدّل رصيدها.</p>
   <div class="row r-f" style="border:0;padding:0"><div><label>كود المكينة</label>${codeBox('R',mc?.code,'data-fm="mk" data-f="mcode"')}<div class="lt" id="mkcode"></div></div>
@@ -619,11 +622,11 @@ function machStock(){const mg=isMgr();const list=S.machines.filter(m=>!m.archive
     const cond=m.cond&&m.cond!=='سليمة'?` <span class="st ${m.cond==='تحتاج صيانة'?'part':'none'}">${esc(m.cond)}</span>`:'';const st=(!x.life?'<span class="st part">أدخل العمر بالمرات</span>':x.st==='out'?'<span class="st none">انتهى عمرها</span>':x.st==='low'?'<span class="st part">قربت تخلص — جهّز بديلها</span>':'<span class="st full">شغالة</span>')+cond;
     return `<div class="row r-stk"><div class="c1"><b>${esc(m.name||'بدون اسم')}</b>${badge(m)} ${st}
       ${x.life?`<div class="bar2"><i style="width:${x.pct.toFixed(1)}%;background:${x.st==='ok'?'var(--teal)':x.st==='low'?'var(--acc)':'var(--red)'}"></i></div>
-      <div class="lt" style="margin-top:2px">استُخدمت <b>${fmt2(x.used)}</b> من ${fmt(x.life)} مرة = <b class="${x.st!=='ok'?'neg':''}">الباقي ${fmt2(x.left)} مرة</b> لين تحتاج بديلها${mg?` · المتبقي من سعرها ${money(Math.max(0,num(m.price)-num(m.salvage)-mcRecovered(m)))}`:''}
+      <div class="lt" style="margin-top:2px">استُخدمت <b>${fmt2(x.used)}</b> من ${fmt(x.life)} مرة = <b class="${x.st!=='ok'?'neg':''}">الباقي ${fmt2(x.left)} مرة</b> لين تحتاج بديلها${x.n>1?` · العدد ${x.n}`:''}${mg?` · المتبقي من قيمتها ${money(x.remVal)}`:''}
 </div>`:''}</div>
       <div><label>نبّهني إذا باقي (مرة)</label><input type="number" inputmode="numeric" min="0" value="${esc(m.alertUses??'')}" placeholder="${x.life?mcAlertAt(m):''}" data-mc="${i}" data-f="alertUses"></div>
 </div>`}).join('');
-  const mcv=sum(list,m=>num(m.price)),mcl=sum(list,m=>Math.max(0,num(m.price)-num(m.salvage)-mcRecovered(m)));
+  const mcv=sum(list,m=>num(m.price)*mcN(m)),mcl=sum(list,m=>mcState(m).remVal||0);
   return `<div class="card"><h3>مستودع المكائن</h3>${mg?`<p class="stkval">رصيد المكائن: ${money(mcv)}</p><p class="lt" style="margin:-6px 0 10px;font-size:15px">القيمة المتبقية بعد الاستخدام: <b>${money(mcl)}</b></p>`:''}
   <p class="note">كم باقي لكل مكينة من عمرها (بعدد المرات) قبل ما تحتاج تشتري بدالها. حدّد متى يجيك التنبيه. إذا ما حددت رقم التنبيه، يجيك لما يتبقى 10% من عمرها.</p>
   ${rows||'<div class="empty">سجّل المكائن من تبويب «المواد والمكائن»</div>'}</div>`}
@@ -696,7 +699,7 @@ function reportView(){
   <div class="kpi"><small>التكاليف المباشرة</small><div>${money(T.cost)}</div></div><div class="kpi"><small>الربح قبل الثابتة</small><div>${money(T.gross)}</div></div><div class="kpi"><small>المصاريف الثابتة</small><div>${money(T.fixed)}</div></div></div>
   <div class="kpis"><div class="kpi"><small>الأجور</small><div>${money(T.w)}</div></div><div class="kpi"><small>استهلاك المواد</small><div>${money(T.ma)}</div></div><div class="kpi"><small>استهلاك المكائن</small><div>${money(T.mc)}</div></div><div class="kpi"><small>مصاريف أخرى</small><div>${money(T.o)}</div></div></div>
   <div class="kpis"><div class="kpi"><small>المحصّل — ${per}</small><div class="pos">${money(paid)}</div></div><div class="kpi"><small>المتبقي على العملاء (الكل)</small><div class="${owe>0?'neg':''}">${money(owe)}</div></div><div class="kpi"><small>مشتريات المواد — ${per}</small><div>${money(purch)}</div></div><div class="kpi"><small>مصروفات من الصندوق — ${per}</small><div>${money(exp)}</div></div></div>
-  ${(()=>{const openVal=sum(S.materials,m=>num(m.openQty)*U[bigOf(m)].f*cpb(m)),purAll=sum(S.purchases.filter(p=>!p.machId),p=>num(p.total)),stockNow=sum(S.materials.filter(m=>!m.archived),m=>stockOf(m).value),mcAll=sum(S.machines,m=>m.initPrice!=null?num(m.initPrice):num(m.price))+sum(S.purchases.filter(p=>p.machId),p=>num(p.total)),mcLeft=sum(S.machines.filter(m=>!m.archived),m=>Math.max(0,num(m.price)-num(m.salvage)-mcRecovered(m)));
+  ${(()=>{const openVal=sum(S.materials,m=>num(m.openQty)*U[bigOf(m)].f*cpb(m)),purAll=sum(S.purchases.filter(p=>!p.machId),p=>num(p.total)),stockNow=sum(S.materials.filter(m=>!m.archived),m=>stockOf(m).value),mcAll=sum(S.machines,m=>m.initValue!=null?num(m.initValue):m.initPrice!=null?num(m.initPrice):num(m.price)*mcN(m))+sum(S.purchases.filter(p=>p.machId),p=>num(p.total)),mcLeft=sum(S.machines.filter(m=>!m.archived),m=>mcState(m).remVal||0);
   return `<div class="card"><h3>رأس المال في المواد والمكائن</h3><p class="note">للعلم فقط — ما يدخل في أي حسبة ربح. من أول يوم لين اليوم.</p>
   <div class="kpis" style="margin:8px 0 0"><div class="kpi"><small>إجمالي ما دفعته في المواد</small><div>${money(openVal+purAll)}</div><small>رصيد افتتاحي ${money(openVal)} + مشتريات ${money(purAll)}</small></div>
   <div class="kpi"><small>قيمة المواد الموجودة الآن في المستودع</small><div>${money(stockNow)}</div></div>
@@ -752,7 +755,7 @@ function xlRows(x){const R=v=>typeof v==='number'?Math.round(v):v;
   if(x==='stock')return [['المادة','الوحدة','الرصيد','حد التنبيه','القيمة','الحالة'],...S.materials.filter(m=>!m.archived).map(m=>{const s=stockOf(m);return [m.name,U[bigOf(m)].n,+s.big.toFixed(2),s.min,Math.round(s.value),s.big<=0?'خلصت':s.min>0&&s.big<=s.min?'قربت تخلص':'متوفرة']})];
   if(x==='purch')return [['التاريخ','النوع','الكود','الصنف','الكمية','الوحدة','المبلغ','دُفع من','المورد'],...S.purchases.map(p=>{const it=p.machId?mcById(p.machId):matById(p.matId);return [p.date,p.machId?'مكينة':'مادة',it?.code||'',it?.name||'',num(p.qty),p.machId?'':(U[p.unit]?.n||''),num(p.total),rcById(p.paidBy)?.name||'',p.supplier||'']})];
   if(x==='mats')return [['المادة','حجم العبوة','الوحدة','سعر العبوة','السعر لكل كيلو/لتر/حبة'],...S.materials.map(m=>{const c=cpb(m),cat=U[m.pUnit].c;return [m.name,m.pQty,U[m.pUnit].n,m.pPrice,Math.round(cat==='c'?c:c*1000)]})];
-  if(x==='mc')return [['الكود','المكينة','سعر الشراء','تاريخ الشراء','العمر بعدد المرات','تكلفة المرة','مرات الاستخدام','المرات المتبقية','المتبقي من سعرها'],...S.machines.map(m=>{const u=mcUsage(m);return [m.code||'',m.name,num(m.price),m.date,num(m.life),Math.round(mDay(m)),u.uses,Math.max(0,num(m.life)-u.uses),Math.round(Math.max(0,num(m.price)-num(m.salvage)-mcRecovered(m)))]})];
+  if(x==='mc')return [['الكود','المكينة','سعر الحبة','العدد','القيمة الكلية','تاريخ الشراء','العمر للحبة (مرة)','تكلفة المرة','مرات الاستخدام','المرات المتبقية','القيمة المتبقية'],...S.machines.map(m=>{const x=mcState(m);return [m.code||'',m.name,num(m.price),mcN(m),num(m.price)*mcN(m),m.date,num(m.life),Math.round(mDay(m)),x.used||0,x.left||0,Math.round(x.remVal||0)]})];
   if(x==='staff')return [['العامل','الوظيفة','الأجر اليومي','أيام العمل','المستحق','المدفوع والسلف','الخصومات','الرصيد (له)'],...S.staff.map(s=>{const t=staffStat(s);return [s.name,roleById(s.roleId)?.name||'',num(s.wage),t.days,t.earned,t.paid,t.ded,t.bal].map(R)})];
   return [['البند','المبلغ الشهري'],...S.fixed.map(f=>[f.name,num(f.amount)]),['الإجمالي',fixedMonthly()]];
 }
@@ -812,13 +815,17 @@ app.addEventListener('click',async e=>{
     if(K.left!==''&&num(mc.life)){const x=mcState(mc);rec.diff=num(K.left)-x.left;mc.useOff=num(mc.useOff)+rec.diff}
     mc.cond=K.cond;S.mcChecks.push(rec);F.mk={machId:'',cond:'سليمة',left:'',note:''};save();render();toast('تم تسجيل الجرد')}
   else if(a==='delmk'){if(!confirmTap(b))return;S.mcChecks=S.mcChecks.filter(x=>x.id!==b.dataset.id);save();render()}
+  else if(a==='pmmode'){F.pm.mode=b.dataset.v;render()}
   else if(a==='addpur'){const p=b.dataset.k==='mc'?F.pm:F.p;
-    if(b.dataset.k==='mc'){const mc=mcById(p.machId);if(!mc||num(p.total)<=0){toast('اختر المكينة وأدخل المبلغ');return}
-      S.purchases.push({id:uid(),date:p.date||today(),machId:mc.id,qty:1,total:num(p.total),supplier:p.supplier,paidBy:p.paidBy||''});
-      if(mc.initPrice==null)mc.initPrice=num(mc.price);
-      if(p.reset!==false){const old=mDay(mc);S.jobs.forEach(j=>j.machines.forEach(l=>{if(l.machId===mc.id&&l.cpu==null)l.cpu=old}));mc.useOff=mcUsage(mc).uses;mc.price=num(p.total);mc.date=p.date||today();mc.recOff=mcRecAll(mc);mc.cond='سليمة'}
-      if(p.supplier)mc.supplier=p.supplier;
-      F.pm={date:p.date,machId:'',total:'',supplier:'',paidBy:p.paidBy,reset:p.reset};save();render();toast('تم تسجيل شراء المكينة');return}
+    if(b.dataset.k==='mc'){const mc=mcById(p.machId);const q=Math.max(1,Math.round(num(p.qty))||1);if(!mc||num(p.total)<=0){toast('اختر المكينة وأدخل المبلغ');return}
+      S.purchases.push({id:uid(),date:p.date||today(),machId:mc.id,qty:q,mode:p.mode,total:num(p.total),supplier:p.supplier,paidBy:p.paidBy||''});
+      if(mc.initValue==null)mc.initValue=num(mc.price)*mcN(mc);
+      const old=mDay(mc);S.jobs.forEach(j=>j.machines.forEach(l=>{if(l.machId===mc.id&&l.cpu==null)l.cpu=old}));
+      const unit=num(p.total)/q;
+      if(p.mode==='replace'){const x=mcState(mc);const newUsed=Math.max(0,x.used-num(mc.life)*q);mc.useOff=mcUsage(mc).uses-newUsed;mc.price=unit;mc.cond='سليمة'}
+      else{mc.count=mcN(mc)+q;mc.price=unit}
+      mc.date=p.date||today();if(p.supplier)mc.supplier=p.supplier;
+      F.pm={date:p.date,machId:'',qty:1,mode:p.mode,total:'',supplier:'',paidBy:p.paidBy};save();render();toast(p.mode==='replace'?'تم تسجيل البديل':'تمت زيادة العدد');return}
     const m=matById(p.matId);if(!m||num(p.qty)<=0){toast('اختر المادة وأدخل الكمية');return}
     S.purchases.push({id:uid(),date:p.date||today(),matId:m.id,qty:num(p.qty),unit:p.unit,total:num(p.total),supplier:p.supplier,paidBy:p.paidBy||''});
     if(p.upd!==false&&num(p.total)>0){m.pQty=num(p.qty);m.pUnit=p.unit;m.pPrice=num(p.total)}
