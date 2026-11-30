@@ -523,7 +523,8 @@ function cashView(){const {L,B}=boxes();const mg=isMgr();
 /* ---------- materials & machines ---------- */
 function archRow(label,list,i){return `<div class="row r-rc arch"><div>${esc(label||'بدون اسم')} (مؤرشف)</div><button class="btn alt sm" data-a="unarch" data-l="${list}" data-i="${i}">استرجاع</button></div>`}
 function matsView(){
-  const R=S.materials.map((m,i)=>m.archived?archRow(m.name,'materials',i):`<div class="row r-mat"><div class="c1 nm"><div><label>كود المادة</label><div class="codero">${esc(m.code||'—')}</div></div><div><label>اسم المادة</label><input value="${esc(m.name)}" data-m="${i}" data-f="name"></div></div>
+  const newest=arr=>arr.map((x,i)=>[x,i]).sort((a,b)=>(+String(b[0].code||'').replace(/\D/g,'')||0)-(+String(a[0].code||'').replace(/\D/g,'')||0)||b[1]-a[1]);
+  const R=newest(S.materials).map(([m,i])=>m.archived?archRow(m.name,'materials',i):`<div class="row r-mat"><div class="c1 nm"><div><label>كود المادة</label><div class="codero">${esc(m.code||'—')}</div></div><div><label>اسم المادة</label><input value="${esc(m.name)}" data-m="${i}" data-f="name"></div></div>
     <div><label>حجم العبوة</label><input type="number" inputmode="decimal" min="0" value="${esc(m.pQty)}" data-m="${i}" data-f="pQty"></div>
     <div><label>الوحدة</label><select data-m="${i}" data-f="pUnit">${Object.entries(U).map(([k,u])=>`<option value="${k}"${k===m.pUnit?' selected':''}>${u.n}</option>`).join('')}</select></div>
     <div><label>سعر العبوة</label><input type="number" inputmode="decimal" min="0" value="${esc(m.pPrice)}" data-m="${i}" data-f="pPrice"></div>
@@ -532,7 +533,7 @@ function matsView(){
   <p class="note">سجّل كل مادة كما تشتريها (مثلاً عبوة 4 لتر بـ 9000). يتحدّث السعر تلقائياً عند تسجيل مشتريات جديدة في المستودع. المادة المستخدمة سابقاً تُؤرشف بدل ما تنحذف، عشان ما تخرب الحسابات القديمة.</p>${R||'<div class="empty">لا توجد مواد</div>'}</div>
   <div class="card"><h3>المكائن والمعدات<button class="btn y" data-a="addmc">+ مكينة</button></h3>
   <p class="note">سعر الشراء ÷ العمر بعدد المرات = تكلفة المرة الواحدة. كل مرة تستخدم المكينة في خدمة، تنضاف تكلفتها على الخدمة وتنخصم من سعر المكينة.</p>
-  ${S.machines.map((m,i)=>m.archived?archRow(m.name,'machines',i):`<div class="row r-mc"><div class="c1 nm"><div><label>كود المكينة</label><div class="codero">${esc(m.code||'—')}</div></div><div><label>اسم المكينة</label><input value="${esc(m.name)}" data-mc="${i}" data-f="name"></div></div>
+  ${newest(S.machines).map(([m,i])=>m.archived?archRow(m.name,'machines',i):`<div class="row r-mc"><div class="c1 nm"><div><label>كود المكينة</label><div class="codero">${esc(m.code||'—')}</div></div><div><label>اسم المكينة</label><input value="${esc(m.name)}" data-mc="${i}" data-f="name"></div></div>
     <div><label>سعر الحبة</label><input type="number" inputmode="decimal" min="0" value="${esc(m.price)}" data-mc="${i}" data-f="price"></div>
     <div><label>العدد</label><input type="number" inputmode="numeric" min="1" step="1" value="${esc(m.count??1)}" data-mc="${i}" data-f="count"></div>
     <div><label>العمر بعدد المرات</label><input type="number" inputmode="numeric" min="1" step="1" value="${esc(m.life??'')}" data-mc="${i}" data-f="life" placeholder="مثلاً 300"></div>
@@ -798,8 +799,8 @@ app.addEventListener('click',async e=>{
   else if(a==='rcpt2'){const dd=coll(b.dataset.k).find(x=>x.id===b.dataset.id);const p=dd?.payments.find(x=>x.id===b.dataset.p);if(p)showReceipt(dd,p)}
   else if((a==='addp'||a==='half'||a==='rest'||a==='pmonth')&&d){const t=totals(d);const amt=a==='half'?Math.round(t.due/2):a==='rest'?Math.max(0,Math.round(t.remaining)):a==='pmonth'?t.price:0;
     d.payments.push(newPay(d,amt));save();render()}
-  else if(a==='addm'){S.materials.push({id:uid(),code:nextCode(S.materials,'M'),name:'',pQty:1,pUnit:'l',sUnit:'l',pPrice:0,openQty:0,minQty:0});save();render()}
-  else if(a==='addmc'){S.machines.push({id:uid(),code:nextCode(S.machines,'R'),name:'',price:0,date:today(),life:'',salvage:0});save();render()}
+  else if(a==='addm'){S.materials.push({id:uid(),code:nextCode(S.materials,'M'),name:'',pQty:1,pUnit:'l',sUnit:'l',pPrice:0,openQty:0,minQty:0});save();render();const el=app.querySelector(`[data-m="${S.materials.length-1}"][data-f="name"]`);if(el){el.scrollIntoView({block:'center'});el.focus()}}
+  else if(a==='addmc'){S.machines.push({id:uid(),code:nextCode(S.machines,'R'),name:'',price:0,date:today(),life:'',salvage:0});save();render();const el=app.querySelector(`[data-mc="${S.machines.length-1}"][data-f="name"]`);if(el){el.scrollIntoView({block:'center'});el.focus()}}
   else if(a==='addr'){S.roles.push({id:uid(),name:'',wage:0});save();render()}
   else if(a==='addst'){const r=S.roles.find(x=>!x.archived);S.staff.push({id:uid(),name:'',roleId:r?.id||'',wage:r?.wage||0,phone:''});save();render()}
   else if(a==='addrc'){S.receivers.push({id:uid(),name:''});save();render()}
