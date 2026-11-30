@@ -438,7 +438,7 @@ function editor(){
   <div class="card"><h3>${isQ?'المواد المتوقعة':isJ?'استهلاك المواد':'استهلاك المواد (شهري)'}<button class="btn alt sm" data-a="add" data-s="mats">+ إضافة</button></h3>${M||'<div class="empty">أضف المواد</div>'}
     ${S.materials.length?'':'<p class="note">سجّل المواد أولاً من تبويب «المواد».</p>'}${isJ?'<p class="note">الكميات هنا تنخصم من المستودع تلقائياً.</p>':''}</div>
   <div class="card"><h3>المكائن المستخدمة<button class="btn alt sm" data-a="add" data-s="machines">+ إضافة</button></h3>${MC||'<div class="empty">لم تُستخدم مكائن</div>'}</div>
-  <div class="card"><h3>مصاريف أخرى</h3>${O}<div class="chips">${['مواصلات','وجبات','إيجار آلة','أخرى'].map(x=>`<button class="btn alt sm" data-a="addo" data-l="${x}">+ ${x}</button>`).join('')}</div></div>
+  <div class="card"><h3>مصاريف أخرى</h3><div class="chips" style="margin:0 0 6px">${['مواصلات','وجبات','إيجار آلة','أخرى'].map(x=>`<button class="btn alt sm" data-a="addo" data-l="${x}">+ ${x}</button>`).join('')}</div>${O}</div>
   ${pricing}${pays}
   <div class="bar">${isQ?`<button class="btn" data-a="tojob">تم الاتفاق ← عملية منفذة</button><button class="btn alt" data-a="toc">حوّله لعقد شهري</button><button class="btn alt" data-a="copy">نسخ العرض للواتساب</button>`:''}
     ${isQ?'':'<button class="btn alt" data-a="inv">فاتورة / كشف حساب للعميل</button>'}
@@ -787,8 +787,9 @@ app.addEventListener('click',async e=>{
   if(a==='new'){S.isSample=false;const n=newDoc(b.dataset.k);save();openDoc(n.kind,n.id)}
   else if(a==='open')openDoc(b.dataset.k,b.dataset.id);
   else if(a==='back'){edit=null;render()}
-  else if(a==='add'&&d){const s=b.dataset.s;if(s==='workers'){const r=S.roles.find(x=>!x.archived);d.workers.push({roleId:r?.id||'',staffId:'',count:1,days:d.kind==='contract'?26:1,wage:r?.wage||0})}else if(s==='machines')d.machines.push({machId:'',uses:1});else d.mats.push({matId:'',qty:0,unit:'l'});save();render()}
-  else if(a==='addo'&&d){d.others.push({label:b.dataset.l==='أخرى'?'':b.dataset.l,amount:0});save();render()}
+  else if(a==='add'&&d){const s=b.dataset.s;if(s==='workers'){const r=S.roles.find(x=>!x.archived);d.workers.unshift({roleId:r?.id||'',staffId:'',count:1,days:d.kind==='contract'?26:1,wage:r?.wage||0})}else if(s==='machines')d.machines.unshift({machId:'',uses:1});else d.mats.unshift({matId:'',qty:0,unit:'l'});save();render();
+    const f=s==='workers'?(d.kind==='quote'?'count':'staffId'):'code';const el=app.querySelector(`[data-s="${s}"][data-i="0"][data-f="${f}"]`);if(el){el.scrollIntoView({block:'center'});el.focus()}}
+  else if(a==='addo'&&d){d.others.unshift({label:b.dataset.l==='أخرى'?'':b.dataset.l,amount:0});save();render();const el=app.querySelector(`[data-s="others"][data-i="0"][data-f="${b.dataset.l==='أخرى'?'label':'amount'}"]`);if(el){el.scrollIntoView({block:'center'});el.focus()}}
   else if(a==='del'&&d){if(!confirmTap(b))return;d[b.dataset.s].splice(+b.dataset.i,1);save();render()}
   else if(a==='deldoc'&&d){if(!confirmTap(b))return;const arr=coll(d.kind);arr.splice(arr.indexOf(d),1);edit=null;save();render();toast('تم الحذف')}
   else if((a==='tojob'||a==='toc')&&d){const t=totals(d);const j=JSON.parse(JSON.stringify(d));j.id=uid();j.quoteId=d.id;j.payments=[];j.discount=0;
