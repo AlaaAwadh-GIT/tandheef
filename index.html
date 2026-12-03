@@ -238,13 +238,16 @@ let conn=rd(CONN_KEY)||{},base=rd(BASE_KEY)||{},pend=rd(PEND_KEY)||{},since=rd(S
 try{const u=new URL(location.href);const api=u.searchParams.get('api'),k=u.searchParams.get('key');
   if(api&&k){conn={url:api,key:k};base={};pend={};since=0;localStorage.setItem(CONN_KEY,JSON.stringify(conn));localStorage.setItem(SINCE_KEY,'0');u.searchParams.delete('api');u.searchParams.delete('key');history.replaceState(null,'',u.pathname+u.hash)}}catch(e){}
 let role=conn.role||'manager',myName=conn.name||'',syncing=false,syncAgain=false,syncT=null,pendingRender=false,lastOk=conn.lastOk||0,logView=null;
-const isMgr=()=>!conn.url||role!=='supervisor';
+const isRO=()=>!!conn.url&&role==='supervisor';
+const isMgr=()=>true;
+const RO_ALLOW=new Set(['open','back','gostock','rcpt','rcpt2','inv','copy','xl','xlsx','exp','loadlog','syncnow','unlink','pastelink','link']);
+function applyRO(){if(!isRO())return;app.querySelectorAll('input,select,textarea').forEach(el=>{if(el.matches('[data-a=month],#invPaste,#cUrl,#cKey'))return;el.disabled=true});app.querySelectorAll('[data-a]').forEach(b=>{if(b.tagName==='SELECT'||b.classList.contains('it'))return;if(!RO_ALLOW.has(b.dataset.a))b.remove()});app.insertAdjacentHTML('afterbegin','<div class="alert">👁 <b>وضع العرض فقط</b> — تقدر تشوف كل شيء، لكن ما تقدر تضيف أو تعدّل.</div>')}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(BASE_KEY,JSON.stringify(base));localStorage.setItem(PEND_KEY,JSON.stringify(pend));localStorage.setItem(SINCE_KEY,JSON.stringify(since));localStorage.setItem(CONN_KEY,JSON.stringify(conn))}catch(e){}}
 function diffLocal(){const now=Date.now(),seen=new Set();
   const each=(c,id,o)=>{const k=c+'|'+id;seen.add(k);const j=stable(o);if(base[k]!==j){base[k]=j;pend[k]={c,id,data:JSON.parse(j),t:now}}};
   COLLS.forEach(c=>S[c].forEach(it=>each(c,it.id,it)));each('settings','main',S.settings);
   Object.keys(base).forEach(k=>{if(!seen.has(k)){const i=k.indexOf('|');delete base[k];pend[k]={c:k.slice(0,i),id:k.slice(i+1),del:true,t:now}}})}
-function save(){if(conn.url&&since){diffLocal();setSync(navigator.onLine?'saving':'offline');schedule(1500)}persist()}
+function save(){if(isRO()){persist();return}if(conn.url&&since){diffLocal();setSync(navigator.onLine?'saving':'offline');schedule(1500)}persist()}
 function schedule(ms){clearTimeout(syncT);syncT=setTimeout(sync,ms)}
 function setSync(st){const t={local:'· على هذا الجهاز فقط — اربطه بجوجل من الإعدادات',saving:'· جاري المزامنة…',ok:'· متزامن ✓',offline:'· بدون إنترنت — تعديلاتك محفوظة وتتزامن لما يرجع النت',err:'· تعذّرت المزامنة — سنحاول مرة أخرى',auth:'· رمز الدخول غير صحيح'}[st]||'';const el=document.getElementById('sync');if(el)el.textContent=t}
 async function api(body){const r=await fetch(conn.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:conn.key,...body}),redirect:'follow'});const j=await r.json();if(j.error)throw j;return j}
@@ -367,6 +370,7 @@ function render(){
   app.classList.toggle('ro',!mg);
   app.innerHTML=(conn.url?'':`<div class="alert"><b>التطبيق غير مربوط.</b> إذا وصلك رابط دعوة، انسخه والصقه هنا:<div class="row r-o" style="border:0;padding:6px 0 0"><div><input id="invPaste" dir="ltr" placeholder="https://…?api=…&key=…"></div><div></div><button class="btn sm" data-a="pastelink">ربط</button></div></div>`)+alertBar(al)+v();
   if(edit)updTicket();
+  applyRO();
 }
 function alertBar(al){const ma=mcAlerts();if(tab==='stock'||(!al.length&&!ma.length))return '';if(!al.length)return `<div class="alert r">⚠ <b>مكائن قربت تخلص عمرها:</b> ${ma.map(([m,x])=>esc(m.name)+' ('+(x.left<=0?'انتهت':'باقي '+fmt(x.left)+' مرة')+')').join('، ')}. <a href="#stock" data-a="gostock">افتح المستودع</a></div>`;const out=al.filter(([m,s])=>s.big<=0);
   return `<div class="alert${out.length?' r':''}">⚠ ${out.length?`<b>خلصت من المستودع:</b> ${out.map(([m])=>esc(m.name)).join('، ')}. `:''}${al.length>out.length?`<b>قربت تخلص:</b> ${al.filter(([m,s])=>s.big>0).map(([m,s])=>esc(m.name)+' ('+fmt2(s.big)+' '+U[bigOf(m)].n+')').join('، ')}. `:''}${ma.length?`<b>مكائن قربت تخلص عمرها:</b> ${ma.map(([m,x])=>esc(m.name)+' ('+(x.left<=0?'انتهت':'باقي '+fmt(x.left)+' مرة')+')').join('، ')}. `:''}<a href="#stock" data-a="gostock">افتح المستودع</a></div>`}
@@ -729,7 +733,7 @@ function settingsView(){const s=S.settings;
   <p class="note">سعر الصرف = كم يساوي 1 من هذه العملة بالعملة الأساسية (${esc(cur())}). يُنسخ تلقائياً لكل دفعة جديدة، وتقدر تعدّله داخل الدفعة حسب سعر يومها.</p>
   ${(s.currencies||[]).map((c,i)=>`<div class="row r-o"><div><label>العملة</label><input value="${esc(c.code)}" data-cur="${i}" data-f="code"></div><div><label>1 = كم ${esc(cur())}</label><input type="number" inputmode="decimal" min="0" value="${esc(c.rate)}" data-cur="${i}" data-f="rate"></div><button class="x" data-a="delcur" data-i="${i}" aria-label="حذف">×</button></div>`).join('')}</div>
   <div class="card"><h3>المزامنة مع جوجل والمستخدمين</h3>
-  ${conn.url?`<p class="note">مربوط بجوجل شيت${myName?` باسم <b>${esc(myName)}</b>`:''} · الصلاحية: <b>${role==='supervisor'?'مشرف':'مدير'}</b>${lastOk?` · آخر مزامنة: ${esc(new Date(lastOk).toLocaleString('ar-EG-u-nu-latn',{dateStyle:'short',timeStyle:'short'}))}`:''} · تعديلات بالانتظار: ${Object.keys(pend).length}</p>
+  ${conn.url?`<p class="note">مربوط بجوجل شيت${myName?` باسم <b>${esc(myName)}</b>`:''} · الصلاحية: <b>${role==='supervisor'?'مشرف (عرض فقط)':'مدير'}</b>${lastOk?` · آخر مزامنة: ${esc(new Date(lastOk).toLocaleString('ar-EG-u-nu-latn',{dateStyle:'short',timeStyle:'short'}))}`:''} · تعديلات بالانتظار: ${Object.keys(pend).length}</p>
   <div class="bar"><button class="btn" data-a="syncnow">مزامنة الآن</button><button class="btn alt" data-a="unlink" style="color:var(--red)">فصل الربط من هذا الجهاز</button></div>
   <h3 style="margin-top:16px">دعوة مستخدم (مشرف أو مدير)</h3>
   <p class="note">أضف اسمه ورمز دخوله وصلاحيته في ورقة «المستخدمون» داخل جوجل شيت، ثم اكتب نفس الرمز هنا وأرسل له الرابط. يفتحه وينربط تلقائياً.</p>
@@ -782,7 +786,7 @@ function newDoc(k){const r=S.roles.find(x=>!x.archived);const n={id:uid(),kind:k
 function openDoc(k,id){tab=KTAB[k];edit={kind:k,id};try{history.replaceState(null,'','#'+tab)}catch(e){}render();window.scrollTo(0,0)}
 document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.t)});
 app.addEventListener('click',async e=>{
-  const b=e.target.closest('[data-a]');if(!b||b.tagName==='SELECT')return;const a=b.dataset.a;const d=cur_doc();
+  const b=e.target.closest('[data-a]');if(!b||b.tagName==='SELECT')return;const a=b.dataset.a;if(isRO()&&!RO_ALLOW.has(a))return;const d=cur_doc();
   if(a==='gostock'){e.preventDefault();go('stock');return}
   if(a==='new'){S.isSample=false;const n=newDoc(b.dataset.k);save();openDoc(n.kind,n.id)}
   else if(a==='open')openDoc(b.dataset.k,b.dataset.id);
@@ -872,6 +876,7 @@ const LISTS={m:'materials',mc:'machines',r:'roles',rc:'receivers',sf:'staff',fx:
 async function onField(e){
   const el=e.target;const f=el.dataset.f;const v=el.type==='checkbox'?el.checked:el.type==='number'?num(el.value):el.value;
   if(el.dataset.a==='month'){rMonth=el.value;render();return}
+  if(isRO())return;
   if(el.dataset.st){S.settings[el.dataset.st]=v;save();if(e.type==='change')render();return}
   if(el.dataset.su!=null){const m=S.materials[+el.dataset.su];const old=bigOf(m);const fct=U[old].f/U[el.value].f;if(num(m.openQty))m.openQty=+(num(m.openQty)*fct).toFixed(4);if(num(m.minQty))m.minQty=+(num(m.minQty)*fct).toFixed(4);m.sUnit=el.value;save();render();return}
   if(el.dataset.cur!=null){S.settings.currencies[+el.dataset.cur][f]=v;save();if(e.type==='change')render();return}
