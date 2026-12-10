@@ -64,6 +64,8 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 .r-mc{grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr)) auto}
 .r-mu{grid-template-columns:minmax(0,.9fr) minmax(0,2fr) minmax(0,1fr) auto}
 .r-rc{grid-template-columns:minmax(0,1fr) auto}
+.r-tmp{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,.8fr) minmax(0,1.2fr) auto}
+@media(max-width:600px){.r-tmp{grid-template-columns:repeat(3,minmax(0,1fr))}.r-tmp>.c1{grid-column:1/3}.r-tmp>.x{grid-row:1;grid-column:3;justify-self:end}}
 .r-stk{grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr)}
 .r-f{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 .r-p{grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}
@@ -224,7 +226,17 @@ const matById=id=>byId(S.materials,id),roleById=id=>byId(S.roles,id),rcById=id=>
 const cpb=m=>{if(!m)return 0;const d=num(m.pQty)*(U[m.pUnit]?.f||1);return d>0?num(m.pPrice)/d:0};
 const bigOf=m=>(m.sUnit&&U[m.sUnit]&&U[m.pUnit]&&U[m.sUnit].c===U[m.pUnit].c)?m.sUnit:m.pUnit;
 const mDay=m=>{if(!m)return 0;const n=num(m.life);return n>0?Math.max(0,num(m.price)-num(m.salvage))/n:0};
-const fixedMonthly=()=>sum(S.fixed.filter(f=>!f.archived),f=>num(f.amount));
+const tmpMonthly=f=>num(f.months)>0?num(f.total)/num(f.months):0;
+const tmpEnd=f=>f.start?addM(f.start,Math.max(1,Math.round(num(f.months))||1)-1):'';
+const tmpActive=(f,m)=>!!f.start&&m>=f.start&&m<=tmpEnd(f);
+const isJobsMode=f=>f.temp&&f.mode==='jobs';
+function campJobs(f){const n=Math.max(1,Math.round(num(f.jobs))||1);return S.jobs.filter(j=>j.date&&(!f.start||ym(j.date)>=f.start)).sort((a,b)=>(a.date+a.id)<(b.date+b.id)?-1:1).slice(0,n)}
+const campPer=f=>num(f.jobs)>0?num(f.total)/num(f.jobs):0;
+const campDone=f=>campJobs(f).length>=Math.max(1,Math.round(num(f.jobs))||1);
+const campShareJob=j=>sum(S.fixed.filter(isJobsMode),f=>campJobs(f).some(x=>x.id===j.id)?campPer(f):0);
+const campShareQuote=()=>sum(S.fixed.filter(f=>isJobsMode(f)&&!campDone(f)&&(!f.start||f.start<=curYM())),campPer);
+const fixedFor=m=>sum(S.fixed.filter(f=>!f.archived&&!f.temp),f=>num(f.amount))+sum(S.fixed.filter(f=>f.temp&&!isJobsMode(f)&&tmpActive(f,m)),tmpMonthly)+sum(S.jobs.filter(j=>ym(j.date)===m),campShareJob);
+const fixedMonthly=()=>sum(S.fixed.filter(f=>!f.archived&&!f.temp),f=>num(f.amount))+sum(S.fixed.filter(f=>f.temp&&!isJobsMode(f)&&tmpActive(f,curYM())),tmpMonthly);
 const fixedPerWD=()=>num(S.settings.wdpm)>0?fixedMonthly()/num(S.settings.wdpm):0;
 const coll=k=>k==='quote'?S.quotes:k==='job'?S.jobs:S.contracts;
 const KTAB={quote:'quotes',job:'jobs',contract:'contracts'},TABK={quotes:'quote',jobs:'job',contracts:'contract'};
@@ -291,6 +303,7 @@ function totals(d){
   const r={w,ma,mc,o,cost,workerDays,disc:num(d.discount)};
   if(d.kind!=='job'){
     r.fs=S.settings.fixedInPrice?workerDays*fixedPerWD():0;
+    r.camp=d.kind==='quote'||d.kind==='contract'?campShareQuote():0;r.fs+=r.camp;
     r.reserve=cost*num(d.overhead)/100;r.base=cost+r.reserve+r.fs;r.profitAmt=r.base*num(d.profit)/100;
     const rd=num(S.settings.round)||1;r.suggested=Math.ceil((r.base+r.profitAmt)/rd)*rd;
     if(d.kind==='quote'){const md=d.mode||'cost';r.price=md==='area'?num(d.area)*num(d.rate):md==='hour'?num(d.hours)*num(d.hrate):(num(d.finalPrice)||r.suggested)}
@@ -467,7 +480,7 @@ function updTicket(){
     rest=`<li><span>المبلغ من العميل</span><b>${money(t.price)}</b></li><li class="tot"><span>صافي الربح</span><b class="${t.net>=0?'pos':'neg'}">${money(t.net)}</b></li><li class="h"><span>حساب العميل</span><span></span></li>${payLines}`}
   else{const md=d.mode||'cost';
     top=`<small>${isC?'المبلغ الشهري':'السعر للعميل'}</small><div class="big">${money(t.price)}</div><small>${isC?(num(d.fee)?'متفق عليه · المقترح '+money(t.suggested):'مقترح'):md==='area'?fmt(num(d.area))+' م² × '+fmt(num(d.rate)):md==='hour'?fmt(num(d.hours))+' ساعة × '+fmt(num(d.hrate)):num(d.finalPrice)?'سعر يدوي · المقترح '+money(t.suggested):'مقترح، مقرّب لأقرب '+fmt(num(S.settings.round)||1)}</small>`;
-    rest=`<li><span>احتياطي ${num(d.overhead)}%</span><b>${money(t.reserve)}</b></li>${t.fs?`<li><span>حصة المصاريف الثابتة</span><b>${money(t.fs)}</b></li>`:''}
+    rest=`<li><span>احتياطي ${num(d.overhead)}%</span><b>${money(t.reserve)}</b></li>${t.camp?`<li><span>منها حصة الحملات التسويقية</span><b>${money(t.camp)}</b></li>`:''}${t.fs?`<li><span>حصة المصاريف الثابتة</span><b>${money(t.fs)}</b></li>`:''}
       <li class="tot"><span>الربح المتوقع${pm}</span><b class="${t.net>=0?'pos':'neg'}">${money(t.net)}</b></li><li><span>هامش الربح</span><b>${t.margin.toFixed(1)}%</b></li>
       <li><span>أقل سعر بدون خسارة</span><b>${money(t.minPrice)}</b></li>${(isC||md!=='cost')?`<li><span>السعر المقترح (ربح ${num(d.profit)}%)</span><b>${money(t.suggested)}</b></li>`:''}
       ${isQ&&num(d.area)>0?`<li class="h"><span>بالمتر المربع</span><span></span></li><li><span>سعر المتر المقترح</span><b>${fmt2(t.suggested/num(d.area))}</b></li><li><span>أقل سعر للمتر</span><b>${fmt2(t.minPrice/num(d.area))}</b></li>`:''}
@@ -674,11 +687,26 @@ function teamView(){const mg=isMgr();
 }
 
 /* ---------- fixed ---------- */
-function fixedView(){const fm=fixedMonthly(),s=S.settings;
-  return `<div class="kpis"><div class="kpi main"><small>المصاريف الثابتة شهرياً</small><div>${money(fm)}</div></div><div class="kpi"><small>حصة كل يوم/عامل</small><div>${money(fixedPerWD())}</div></div></div>
+function tmpStatus(f){const cm=curYM();const left=f.start?Math.max(0,range(cm>f.start?cm:f.start,tmpEnd(f)).length):0;const st=!f.start?'':cm<f.start?'<span class="st part">ما بدأ</span>':'<span class="st full">ساري</span>';return `${isJobsMode(f)?(campPer(f)?(()=>{const n=Math.max(1,Math.round(num(f.jobs))||1),k=campJobs(f).length;return `<b>${money(campPer(f))}</b> على كل عمل · انخصم من <b>${k}</b> عمل من ${n} · باقي <b>${n-k}</b> عمل · الشهور الفاضية ما تنحسب عليك`})():'أدخل المبلغ وعلى كم عمل'):(tmpMonthly(f)?`<b>${money(tmpMonthly(f))}</b> بالشهر · من ${esc(f.start||'—')} إلى ${esc(tmpEnd(f)||'—')} · باقي <b>${left}</b> شهر ${st} · ⚠ لو ما اشتغلت شهر، ينحسب عليك خسارة ذاك الشهر`:'أدخل المبلغ وعدد الأشهر وشهر البداية')}`}
+function tempCard(){const cm=curYM();const T=S.fixed.map((f,i)=>[f,i]).filter(([f])=>f.temp);const isEnded=f=>isJobsMode(f)?campDone(f):(f.start&&tmpEnd(f)<cm);const act=T.filter(([f])=>!isEnded(f)),ended=T.filter(([f])=>isEnded(f));
+  const row=([f,i])=>{const left=f.start?Math.max(0,range(cm>f.start?cm:f.start,tmpEnd(f)).length):0;const st=!f.start?'':cm<f.start?'<span class="st part">ما بدأ</span>':'<span class="st full">ساري</span>';
+    return `<div class="row r-tmp"><div class="c1"><label>البند</label><input value="${esc(f.name)}" data-fx="${i}" data-f="name" placeholder="مثلاً حملة تسويق"></div>
+    <div><label>المبلغ الكامل</label><input type="number" inputmode="decimal" min="0" value="${esc(f.total??'')}" data-fx="${i}" data-f="total"></div>
+    ${isJobsMode(f)?`<div><label>على كم عمل</label><input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.jobs??'')}" data-fx="${i}" data-f="jobs"></div>`:`<div><label>عدد الأشهر</label><input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.months??'')}" data-fx="${i}" data-f="months"></div>`}
+    <div><label>يبدأ من شهر</label><input type="month" value="${esc(f.start||'')}" data-fx="${i}" data-f="start"></div>
+    <button class="x" data-a="dl" data-l="fixed" data-i="${i}" aria-label="حذف">×</button>
+    <div class="lt"><div class="chips" style="margin:0 0 6px"><button class="btn sm ${isJobsMode(f)?'alt':''}" data-a="tmpmode" data-i="${i}" data-v="months">توزيع على الأشهر</button><button class="btn sm ${isJobsMode(f)?'':'alt'}" data-a="tmpmode" data-i="${i}" data-v="jobs">توزيع على عدد الأعمال</button></div>
+    <div id="tmp${i}">${tmpStatus(f)}</div></div></div>`};
+  return `<div class="card"><h3>مصاريف مؤقتة (حملات تسويق…)<button class="btn y" data-a="addtmp">+ مصروف مؤقت</button></h3>
+  <p class="note">للمصاريف اللي تدفعها مرة وحدة وتبغى توزّعها على كم شهر، مثل حملة تسويق. تختار التوزيع: <b>على عدد الأعمال</b> (كل عمل منفذ ينخصم منه جزء، والشهور الفاضية ما تنحسب عليك) أو <b>على الأشهر</b>. وبعد ما يكتمل، يختفي من هنا لحاله ويوقف.</p>
+  ${act.map(row).join('')||'<div class="empty">لا توجد مصاريف مؤقتة سارية</div>'}
+  ${ended.length?`<details><summary>منتهية (${ended.length})</summary><table class="mini">${ended.map(([f])=>`<tr><td>${esc(f.name||'')}</td><td class="n">${money(num(f.total))}</td><td>${isJobsMode(f)?'على '+fmt(num(f.jobs))+' عمل':esc(f.start)+' ← '+esc(tmpEnd(f))}</td></tr>`).join('')}</table></details>`:''}</div>`}
+function fixedView(){const fm=fixedMonthly(),s=S.settings;const tmpNow=sum(S.fixed.filter(f=>f.temp&&!isJobsMode(f)&&tmpActive(f,curYM())),tmpMonthly);
+  return `<div class="kpis"><div class="kpi main"><small>المصاريف الثابتة هذا الشهر</small><div>${money(fm)}</div>${tmpNow?`<small>منها مؤقتة ${money(tmpNow)}</small>`:''}</div><div class="kpi"><small>حصة كل يوم/عامل</small><div>${money(fixedPerWD())}</div></div></div>
   <div class="card"><h3>المصاريف الثابتة الشهرية<button class="btn y" data-a="addfx">+ بند</button></h3>
   <p class="note">كل شيء تدفعه كل شهر سواء فيه شغل أو لا: إيجار، رواتب ثابتة، اتصالات، تراخيص، اشتراكات، ضرائب وزكاة (قسّمها على 12). تُخصم من الأرباح في التقارير عشان يطلع ربح الشركة الحقيقي.</p>
-  ${S.fixed.map((f,i)=>`<div class="row r-o"><div><label>البند</label><input value="${esc(f.name)}" data-fx="${i}" data-f="name"></div><div><label>المبلغ الشهري</label><input type="number" inputmode="decimal" min="0" value="${esc(f.amount)}" data-fx="${i}" data-f="amount"></div><button class="x" data-a="dl" data-l="fixed" data-i="${i}" aria-label="حذف">×</button></div>`).join('')||'<div class="empty">لا توجد مصاريف ثابتة</div>'}</div>
+  ${S.fixed.map((f,i)=>f.temp?'':`<div class="row r-o"><div><label>البند</label><input value="${esc(f.name)}" data-fx="${i}" data-f="name"></div><div><label>المبلغ الشهري</label><input type="number" inputmode="decimal" min="0" value="${esc(f.amount)}" data-fx="${i}" data-f="amount"></div><button class="x" data-a="dl" data-l="fixed" data-i="${i}" aria-label="حذف">×</button></div>`).join('')||'<div class="empty">لا توجد مصاريف ثابتة</div>'}</div>
+  ${tempCard()}
   <div class="card"><h3>توزيعها على التسعير</h3>
   <label class="chk"><input type="checkbox" data-st="fixedInPrice"${s.fixedInPrice?' checked':''}> أضف حصة المصاريف الثابتة على عروض الأسعار والعقود</label>
   <div class="row r-f" style="border:0;padding:0"><div><label>متوسط أيام/عامل المتوقعة بالشهر للشركة كلها</label><input type="number" inputmode="decimal" min="1" value="${esc(s.wdpm)}" data-st="wdpm"></div></div>
@@ -688,8 +716,7 @@ function fixedView(){const fm=fixedMonthly(),s=S.settings;
 function monthRows(){
   const first=[S.settings.startDate,...S.jobs.map(j=>j.date)].filter(Boolean).map(ym).sort()[0]||curYM();
   const months=[...new Set([...range(first,curYM()),...S.jobs.map(j=>ym(j.date)).filter(Boolean)])].sort();
-  const fm=fixedMonthly();
-  return months.map(m=>{const js=S.jobs.filter(j=>ym(j.date)===m);const r={m,n:js.length,jr:0,cr:0,w:0,ma:0,mc:0,o:0,fixed:fm};
+  return months.map(m=>{const js=S.jobs.filter(j=>ym(j.date)===m);const r={m,n:js.length,jr:0,cr:0,w:0,ma:0,mc:0,o:0,fixed:fixedFor(m)};
     js.forEach(d=>{const t=totals(d);if(d.contractId)r.cr+=t.price-t.disc;else r.jr+=t.price-t.disc;r.w+=t.w;r.ma+=t.ma;r.mc+=t.mc;r.o+=t.o});
     r.rev=r.jr+r.cr;r.cost=r.w+r.ma+r.mc+r.o;r.gross=r.rev-r.cost;r.net=r.gross-r.fixed;return r})}
 function reportView(){
@@ -771,7 +798,7 @@ function xlRows(x){const R=v=>typeof v==='number'?Math.round(v):v;
   if(x==='mats')return [['المادة','حجم العبوة','الوحدة','سعر العبوة','السعر لكل كيلو/لتر/حبة'],...S.materials.map(m=>{const c=cpb(m),cat=U[m.pUnit].c;return [m.name,m.pQty,U[m.pUnit].n,m.pPrice,Math.round(cat==='c'?c:c*1000)]})];
   if(x==='mc')return [['الكود','المكينة','سعر الحبة','العدد','القيمة الكلية','تاريخ الشراء','العمر للحبة (مرة)','تكلفة المرة','مرات الاستخدام','المرات المتبقية','القيمة المتبقية'],...S.machines.map(m=>{const x=mcState(m);return [m.code||'',m.name,num(m.price),mcN(m),num(m.price)*mcN(m),m.date,num(m.life),Math.round(mDay(m)),x.used||0,x.left||0,Math.round(x.remVal||0)]})];
   if(x==='staff')return [['العامل','الوظيفة','الأجر اليومي','أيام العمل','المستحق','المدفوع والسلف','الخصومات','الرصيد (له)'],...S.staff.map(s=>{const t=staffStat(s);return [s.name,roleById(s.roleId)?.name||'',num(s.wage),t.days,t.earned,t.paid,t.ded,t.bal].map(R)})];
-  return [['البند','المبلغ الشهري'],...S.fixed.map(f=>[f.name,num(f.amount)]),['الإجمالي',fixedMonthly()]];
+  return [['البند','النوع','المبلغ الشهري','المبلغ الكامل','من','إلى'],...S.fixed.map(f=>f.temp?[f.name,'مؤقت',Math.round(tmpMonthly(f)),num(f.total),f.start||'',tmpEnd(f)]:[f.name,'ثابت',num(f.amount),'','','']),['الإجمالي هذا الشهر','',fixedMonthly(),'','','']];
 }
 function loadXLSX(){return new Promise((res,rej)=>{if(window.XLSX)return res(window.XLSX);const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=()=>res(window.XLSX);sc.onerror=rej;document.head.appendChild(sc)})}
 async function downloadXlsx(){toast('جاري تجهيز الملف…');let X;try{X=await loadXLSX()}catch(e){toast('تحميل ملف الإكسل يحتاج إنترنت أول مرة');return}
@@ -825,6 +852,8 @@ app.addEventListener('click',async e=>{
   else if(a==='addst'){const r=S.roles.find(x=>!x.archived);S.staff.push({id:uid(),name:'',roleId:r?.id||'',wage:r?.wage||0,phone:''});save();render()}
   else if(a==='addrc'){S.receivers.push({id:uid(),name:''});save();render()}
   else if(a==='addfx'){S.fixed.push({id:uid(),name:'',amount:0});save();render()}
+  else if(a==='tmpmode'){const f=S.fixed[+b.dataset.i];if(f){f.mode=b.dataset.v;save();render()}}
+  else if(a==='addtmp'){S.fixed.push({id:uid(),temp:true,mode:'jobs',name:'',total:'',months:3,jobs:20,start:curYM()});save();render();const el=app.querySelector(`[data-fx="${S.fixed.length-1}"][data-f="name"]`);if(el){el.scrollIntoView({block:'center'});el.focus()}}
   else if(a==='dl'){const L=b.dataset.l,i=+b.dataset.i,it=S[L][i];if(!it)return;
     if(USED[L](it.id)){it.archived=true;save();render();toast('مستخدم في سجلات سابقة — تمت أرشفته بدل الحذف');return}
     if(!confirmTap(b))return;S[L].splice(i,1);save();render()}
@@ -912,6 +941,7 @@ async function onField(e){
     if(k==='sf'&&f==='roleId'){const r=roleById(v);if(r&&!num(o.wage))o.wage=r.wage}
     save();if(k==='m'){const c=document.getElementById('mc'+el.dataset.m);if(c)c.innerHTML=matCostText(o);if((f==='minQty'||f==='openQty'||f==='pUnit')&&e.type==='change')render()}
     if(k==='mc'&&f==='alertUses'&&e.type==='change'){render();return}
+    if(k==='fx'&&o.temp){save();const t=document.getElementById('tmp'+el.dataset.fx);if(t)t.innerHTML=tmpStatus(o);return}
     if(k==='mc'){const c=document.getElementById('mcc'+el.dataset.mc);if(c)c.innerHTML=mcText(o);const cu=document.getElementById('mcu'+el.dataset.mc);if(cu)cu.textContent=mDay(o)?fmt(mDay(o)):'—'}
     return}}
   const d=cur_doc();if(!d||!f)return;
@@ -929,7 +959,7 @@ async function onField(e){
   save();updTicket();
 }
 app.addEventListener('input',e=>{if(e.target.tagName!=='SELECT'&&e.target.type!=='checkbox')onField(e)});
-app.addEventListener('change',e=>{if(e.target.dataset.f==='code'||e.target.dataset.f==='mcode'||e.target.tagName==='SELECT'||e.target.type==='checkbox'||e.target.dataset.st||e.target.dataset.cur!=null||e.target.type==='date'||e.target.dataset.m!=null||e.target.dataset.mc!=null)onField(e)});
+app.addEventListener('change',e=>{if(e.target.dataset.f==='code'||e.target.dataset.f==='mcode'||e.target.tagName==='SELECT'||e.target.type==='checkbox'||e.target.dataset.st||e.target.dataset.cur!=null||e.target.type==='date'||e.target.dataset.m!=null||e.target.dataset.mc!=null||e.target.dataset.fx!=null)onField(e)});
 app.addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender){const a=document.activeElement;if(!(a&&app.contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))){migrate();render()}}},50));
 window.addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(t&&t!==tab&&TABS.includes(t))go(t)});
 render();
