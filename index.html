@@ -149,6 +149,7 @@ details{margin-top:6px;font-size:14px}summary{cursor:pointer;color:var(--teal2);
     <button data-t="mats">المواد</button>
     <button data-t="machines">المكائن والمعدات</button>
     <button data-t="team">العمال</button>
+    <button data-t="marketing" data-mgr>صندوق التسويق</button>
     <button data-t="fixed" data-mgr>المصاريف الثابتة</button>
     <button data-t="report" data-mgr>التقارير</button>
     <button data-t="partners" data-mgr>الشركاء</button>
@@ -369,7 +370,7 @@ const USED={materials:id=>docsAll().some(d=>d.mats.some(l=>l.matId===id))||S.pur
   receivers:id=>allPayments().some(x=>x.p.receiverId===id)||S.cash.some(c=>c.from===id||c.to===id)||S.purchases.some(p=>p.paidBy===id)||S.staffPay.some(p=>p.paidBy===id),
   fixed:()=>false,partners:id=>S.partnerTx.some(t=>t.partnerId===id)};
 
-let tab=(location.hash||'').slice(1);const TABS=['quotes','contracts','jobs','cash','stock','mats','machines','team','fixed','report','partners','settings'];if(!TABS.includes(tab))tab='quotes';
+let tab=(location.hash||'').slice(1);const TABS=['quotes','contracts','jobs','cash','stock','mats','machines','team','marketing','fixed','report','partners','settings'];if(!TABS.includes(tab))tab='quotes';
 let edit=null;
 if(tab==='quotes'&&S.isSample&&S.quotes[0])edit={kind:'quote',id:S.quotes[0].id};
 const F={p:{date:today(),matId:'',qty:'',unit:'l',total:'',supplier:'',paidBy:''},pm:{date:today(),machId:'',qty:1,mode:'add',total:'',supplier:'',paidBy:''},mk:{machId:'',cond:'سليمة',left:'',note:''},ptx:{partnerId:'',type:'سحب أرباح',amount:'',date:today(),note:''},c:{matId:'',qty:'',note:''},sp:{staffId:'',date:today(),amount:'',type:'دفع أجر',note:'',paidBy:''},cm:{type:'تسليم',from:'',to:'',amount:'',currency:'',date:today(),note:''}};
@@ -387,7 +388,7 @@ function render(){
   const al=stockAlerts();
   document.querySelectorAll('#tabs button').forEach(b=>{b.hidden=!mg&&b.hasAttribute('data-mgr');b.classList.toggle('on',b.dataset.t===tab);if(b.dataset.t==='stock'){const n=al.length+mcAlerts().length;b.innerHTML='المستودع'+(n?`<span class="dot">${n}</span>`:'')}});
   document.getElementById('hTitle').textContent=S.settings.company||'دقيقة كلين';document.title=S.settings.company||'دقيقة كلين';
-  const v={quotes:listOrEdit,contracts:listOrEdit,jobs:listOrEdit,cash:cashView,mats:matsView,machines:machinesView,stock:stockView,team:teamView,fixed:fixedView,partners:partnersView,report:reportView,settings:settingsView}[tab];
+  const v={quotes:listOrEdit,contracts:listOrEdit,jobs:listOrEdit,cash:cashView,mats:matsView,machines:machinesView,stock:stockView,team:teamView,fixed:fixedView,marketing:fundCard,partners:partnersView,report:reportView,settings:settingsView}[tab];
   app.classList.toggle('ro',!mg);
   app.innerHTML=(conn.url?'':`<div class="alert"><b>التطبيق غير مربوط.</b> إذا وصلك رابط دعوة، انسخه والصقه هنا:<div class="row r-o" style="border:0;padding:6px 0 0"><div><input id="invPaste" dir="ltr" placeholder="https://…?api=…&key=…"></div><div></div><button class="btn sm" data-a="pastelink">ربط</button></div></div>`)+alertBar(al)+v();
   if(edit)updTicket();
@@ -741,7 +742,6 @@ function fixedView(){const fm=fixedMonthly(),s=S.settings;const tmpNow=sum(S.fix
   <div class="card"><h3>المصاريف الثابتة الشهرية<button class="btn y" data-a="addfx">+ بند</button></h3>
   <p class="note">كل شيء تدفعه كل شهر سواء فيه شغل أو لا: إيجار، رواتب ثابتة، اتصالات، تراخيص، اشتراكات، ضرائب وزكاة (قسّمها على 12). تُخصم من الأرباح في التقارير عشان يطلع ربح الشركة الحقيقي.</p>
   ${S.fixed.map((f,i)=>f.temp?'':`<div class="row r-o"><div><label>البند</label><input value="${esc(f.name)}" data-fx="${i}" data-f="name"></div><div><label>المبلغ الشهري</label><input type="number" inputmode="decimal" min="0" value="${esc(f.amount)}" data-fx="${i}" data-f="amount"></div><button class="x" data-a="dl" data-l="fixed" data-i="${i}" aria-label="حذف">×</button></div>`).join('')||'<div class="empty">لا توجد مصاريف ثابتة</div>'}</div>
-  ${fundCard()}
   ${tempCard()}
   <div class="card"><h3>توزيعها على التسعير</h3>
   <label class="chk"><input type="checkbox" data-st="fixedInPrice"${s.fixedInPrice?' checked':''}> أضف حصة المصاريف الثابتة على عروض الأسعار والعقود</label>
