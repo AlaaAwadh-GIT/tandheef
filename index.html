@@ -202,6 +202,8 @@ function migrate(){
   [...S.quotes,...S.jobs,...S.contracts].forEach(d=>{['workers','mats','machines','others'].forEach(k=>d[k]=d[k]||[])});
   [...S.jobs,...S.contracts].forEach(d=>{d.payments=d.payments||[];d.payments.forEach(p=>{if(!p.id)p.id=uid()})});
   [...S.quotes,...S.jobs,...S.contracts].forEach(d=>(d.machines||[]).forEach(l=>{if(l.uses==null){l.uses=num(l.days)||1;delete l.days}delete l.cpd}));
+  if(S.settings&&!S.settings.tmp2fund){const tl=(S.fixed||[]).filter(f=>f.temp&&f.mode!=='fund');
+    tl.forEach(f=>{if(!num(f.total)){S.fixed.splice(S.fixed.indexOf(f),1);return}if(f.mode==='pct'&&!num(S.settings.mktPct)){S.settings.mktPct=num(f.pct);S.settings.mktFrom=f.start||curYM()}f.mode='fund';if(!f.start)f.start=curYM()});S.settings.tmp2fund=true}
   if(typeof numberAll==='function')numberAll();
 }
 const pad3=n=>String(n).padStart(3,'0');
@@ -742,7 +744,7 @@ function fixedView(){const fm=fixedMonthly(),s=S.settings;const tmpNow=sum(S.fix
   <div class="card"><h3>المصاريف الثابتة الشهرية<button class="btn y" data-a="addfx">+ بند</button></h3>
   <p class="note">كل شيء تدفعه كل شهر سواء فيه شغل أو لا: إيجار، رواتب ثابتة، اتصالات، تراخيص، اشتراكات، ضرائب وزكاة (قسّمها على 12). تُخصم من الأرباح في التقارير عشان يطلع ربح الشركة الحقيقي.</p>
   ${S.fixed.map((f,i)=>f.temp?'':`<div class="row r-o"><div><label>البند</label><input value="${esc(f.name)}" data-fx="${i}" data-f="name"></div><div><label>المبلغ الشهري</label><input type="number" inputmode="decimal" min="0" value="${esc(f.amount)}" data-fx="${i}" data-f="amount"></div><button class="x" data-a="dl" data-l="fixed" data-i="${i}" aria-label="حذف">×</button></div>`).join('')||'<div class="empty">لا توجد مصاريف ثابتة</div>'}</div>
-  ${tempCard()}
+
   <div class="card"><h3>توزيعها على التسعير</h3>
   <label class="chk"><input type="checkbox" data-st="fixedInPrice"${s.fixedInPrice?' checked':''}> أضف حصة المصاريف الثابتة على عروض الأسعار والعقود</label>
   <div class="row r-f" style="border:0;padding:0"><div><label>متوسط أيام/عامل المتوقعة بالشهر للشركة كلها</label><input type="number" inputmode="decimal" min="1" value="${esc(s.wdpm)}" data-st="wdpm"></div></div>
