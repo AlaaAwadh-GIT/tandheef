@@ -229,12 +229,16 @@ const mDay=m=>{if(!m)return 0;const n=num(m.life);return n>0?Math.max(0,num(m.pr
 const tmpMonthly=f=>num(f.months)>0?num(f.total)/num(f.months):0;
 const tmpEnd=f=>f.start?addM(f.start,Math.max(1,Math.round(num(f.months))||1)-1):'';
 const tmpActive=(f,m)=>!!f.start&&m>=f.start&&m<=tmpEnd(f);
-const isJobsMode=f=>f.temp&&f.mode==='jobs';
+const isJobsMode=f=>f.temp&&(f.mode==='jobs'||f.mode==='pct');
+const isPct=f=>f.temp&&f.mode==='pct';
 function campJobs(f){const n=Math.max(1,Math.round(num(f.jobs))||1);return S.jobs.filter(j=>j.date&&(!f.start||ym(j.date)>=f.start)).sort((a,b)=>(a.date+a.id)<(b.date+b.id)?-1:1).slice(0,n)}
 const campPer=f=>num(f.jobs)>0?num(f.total)/num(f.jobs):0;
-const campDone=f=>campJobs(f).length>=Math.max(1,Math.round(num(f.jobs))||1);
-const campShareJob=j=>sum(S.fixed.filter(isJobsMode),f=>campJobs(f).some(x=>x.id===j.id)?campPer(f):0);
-const campShareQuote=()=>sum(S.fixed.filter(f=>isJobsMode(f)&&!campDone(f)&&(!f.start||f.start<=curYM())),campPer);
+function campPctAlloc(f){const p=num(f.pct)/100,tot=num(f.total);let acc=0;const m=new Map();if(p<=0||tot<=0)return {m,acc,done:false};
+  for(const j of S.jobs.filter(j=>j.date&&(!f.start||ym(j.date)>=f.start)).sort((a,b)=>(a.date+a.id)<(b.date+b.id)?-1:1)){if(acc>=tot-0.5)break;const t=totals(j);const sh=Math.min(tot-acc,p*Math.max(0,t.price-t.disc));if(sh>0){m.set(j.id,sh);acc+=sh}}
+  return {m,acc,done:acc>=tot-0.5}}
+const campDone=f=>isPct(f)?campPctAlloc(f).done:campJobs(f).length>=Math.max(1,Math.round(num(f.jobs))||1);
+const campShareJob=j=>sum(S.fixed.filter(isJobsMode),f=>isPct(f)?(campPctAlloc(f).m.get(j.id)||0):campJobs(f).some(x=>x.id===j.id)?campPer(f):0);
+const campShareQuote=preSug=>sum(S.fixed.filter(f=>isJobsMode(f)&&!campDone(f)&&(!f.start||f.start<=curYM())),f=>{if(!isPct(f))return campPer(f);const p=Math.min(0.9,num(f.pct)/100);const a=campPctAlloc(f);return Math.min(num(f.total)-a.acc,preSug*p/(1-p))});
 const fixedFor=m=>sum(S.fixed.filter(f=>!f.archived&&!f.temp),f=>num(f.amount))+sum(S.fixed.filter(f=>f.temp&&!isJobsMode(f)&&tmpActive(f,m)),tmpMonthly)+sum(S.jobs.filter(j=>ym(j.date)===m),campShareJob);
 const fixedMonthly=()=>sum(S.fixed.filter(f=>!f.archived&&!f.temp),f=>num(f.amount))+sum(S.fixed.filter(f=>f.temp&&!isJobsMode(f)&&tmpActive(f,curYM())),tmpMonthly);
 const fixedPerWD=()=>num(S.settings.wdpm)>0?fixedMonthly()/num(S.settings.wdpm):0;
@@ -303,7 +307,7 @@ function totals(d){
   const r={w,ma,mc,o,cost,workerDays,disc:num(d.discount)};
   if(d.kind!=='job'){
     r.fs=S.settings.fixedInPrice?workerDays*fixedPerWD():0;
-    r.camp=d.kind==='quote'||d.kind==='contract'?campShareQuote():0;r.fs+=r.camp;
+    {const pre=(cost+cost*num(d.overhead)/100+r.fs)*(1+num(d.profit)/100);r.camp=d.kind==='quote'||d.kind==='contract'?campShareQuote(pre):0;r.fs+=r.camp}
     r.reserve=cost*num(d.overhead)/100;r.base=cost+r.reserve+r.fs;r.profitAmt=r.base*num(d.profit)/100;
     const rd=num(S.settings.round)||1;r.suggested=Math.ceil((r.base+r.profitAmt)/rd)*rd;
     if(d.kind==='quote'){const md=d.mode||'cost';r.price=md==='area'?num(d.area)*num(d.rate):md==='hour'?num(d.hours)*num(d.hrate):(num(d.finalPrice)||r.suggested)}
@@ -687,20 +691,21 @@ function teamView(){const mg=isMgr();
 }
 
 /* ---------- fixed ---------- */
-function tmpStatus(f){const cm=curYM();const left=f.start?Math.max(0,range(cm>f.start?cm:f.start,tmpEnd(f)).length):0;const st=!f.start?'':cm<f.start?'<span class="st part">ما بدأ</span>':'<span class="st full">ساري</span>';return `${isJobsMode(f)?(campPer(f)?(()=>{const n=Math.max(1,Math.round(num(f.jobs))||1),k=campJobs(f).length;return `<b>${money(campPer(f))}</b> على كل عمل · انخصم من <b>${k}</b> عمل من ${n} · باقي <b>${n-k}</b> عمل · الشهور الفاضية ما تنحسب عليك`})():'أدخل المبلغ وعلى كم عمل'):(tmpMonthly(f)?`<b>${money(tmpMonthly(f))}</b> بالشهر · من ${esc(f.start||'—')} إلى ${esc(tmpEnd(f)||'—')} · باقي <b>${left}</b> شهر ${st} · ⚠ لو ما اشتغلت شهر، ينحسب عليك خسارة ذاك الشهر`:'أدخل المبلغ وعدد الأشهر وشهر البداية')}`}
+function tmpStatus(f){if(isPct(f)){const a=campPctAlloc(f),tot=num(f.total);if(!tot||!num(f.pct))return 'أدخل المبلغ الكامل والنسبة';return `<b>${fmt2(num(f.pct))}%</b> من سعر كل عمل · رجع <b>${money(a.acc)}</b> من ${money(tot)} (${a.m.size} عمل) · باقي <b>${money(Math.max(0,tot-a.acc))}</b> · يوقف لحاله لما يرجع المبلغ كامل`}
+const cm=curYM();const left=f.start?Math.max(0,range(cm>f.start?cm:f.start,tmpEnd(f)).length):0;const st=!f.start?'':cm<f.start?'<span class="st part">ما بدأ</span>':'<span class="st full">ساري</span>';return `${isJobsMode(f)?(campPer(f)?(()=>{const n=Math.max(1,Math.round(num(f.jobs))||1),k=campJobs(f).length;return `<b>${money(campPer(f))}</b> على كل عمل · انخصم من <b>${k}</b> عمل من ${n} · باقي <b>${n-k}</b> عمل · الشهور الفاضية ما تنحسب عليك`})():'أدخل المبلغ وعلى كم عمل'):(tmpMonthly(f)?`<b>${money(tmpMonthly(f))}</b> بالشهر · من ${esc(f.start||'—')} إلى ${esc(tmpEnd(f)||'—')} · باقي <b>${left}</b> شهر ${st} · ⚠ لو ما اشتغلت شهر، ينحسب عليك خسارة ذاك الشهر`:'أدخل المبلغ وعدد الأشهر وشهر البداية')}`}
 function tempCard(){const cm=curYM();const T=S.fixed.map((f,i)=>[f,i]).filter(([f])=>f.temp);const isEnded=f=>isJobsMode(f)?campDone(f):(f.start&&tmpEnd(f)<cm);const act=T.filter(([f])=>!isEnded(f)),ended=T.filter(([f])=>isEnded(f));
   const row=([f,i])=>{const left=f.start?Math.max(0,range(cm>f.start?cm:f.start,tmpEnd(f)).length):0;const st=!f.start?'':cm<f.start?'<span class="st part">ما بدأ</span>':'<span class="st full">ساري</span>';
     return `<div class="row r-tmp"><div class="c1"><label>البند</label><input value="${esc(f.name)}" data-fx="${i}" data-f="name" placeholder="مثلاً حملة تسويق"></div>
     <div><label>المبلغ الكامل</label><input type="number" inputmode="decimal" min="0" value="${esc(f.total??'')}" data-fx="${i}" data-f="total"></div>
-    ${isJobsMode(f)?`<div><label>على كم عمل</label><input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.jobs??'')}" data-fx="${i}" data-f="jobs"></div>`:`<div><label>عدد الأشهر</label><input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.months??'')}" data-fx="${i}" data-f="months"></div>`}
+    ${isPct(f)?`<div><label>النسبة من كل عمل %</label><input type="number" inputmode="decimal" min="0" max="90" value="${esc(f.pct??'')}" data-fx="${i}" data-f="pct"></div>`:isJobsMode(f)?`<div><label>على كم عمل</label><input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.jobs??'')}" data-fx="${i}" data-f="jobs"></div>`:`<div><label>عدد الأشهر</label><input type="number" inputmode="numeric" min="1" step="1" value="${esc(f.months??'')}" data-fx="${i}" data-f="months"></div>`}
     <div><label>يبدأ من شهر</label><input type="month" value="${esc(f.start||'')}" data-fx="${i}" data-f="start"></div>
     <button class="x" data-a="dl" data-l="fixed" data-i="${i}" aria-label="حذف">×</button>
-    <div class="lt"><div class="chips" style="margin:0 0 6px"><button class="btn sm ${isJobsMode(f)?'alt':''}" data-a="tmpmode" data-i="${i}" data-v="months">توزيع على الأشهر</button><button class="btn sm ${isJobsMode(f)?'':'alt'}" data-a="tmpmode" data-i="${i}" data-v="jobs">توزيع على عدد الأعمال</button></div>
+    <div class="lt"><div class="chips" style="margin:0 0 6px"><button class="btn sm ${f.mode==='months'||!f.mode?'':'alt'}" data-a="tmpmode" data-i="${i}" data-v="months">توزيع على الأشهر</button><button class="btn sm ${f.mode==='jobs'?'':'alt'}" data-a="tmpmode" data-i="${i}" data-v="jobs">توزيع على عدد الأعمال</button><button class="btn sm ${isPct(f)?'':'alt'}" data-a="tmpmode" data-i="${i}" data-v="pct">نسبة من سعر كل عمل</button></div>
     <div id="tmp${i}">${tmpStatus(f)}</div></div></div>`};
   return `<div class="card"><h3>مصاريف مؤقتة (حملات تسويق…)<button class="btn y" data-a="addtmp">+ مصروف مؤقت</button></h3>
-  <p class="note">للمصاريف اللي تدفعها مرة وحدة وتبغى توزّعها على كم شهر، مثل حملة تسويق. تختار التوزيع: <b>على عدد الأعمال</b> (كل عمل منفذ ينخصم منه جزء، والشهور الفاضية ما تنحسب عليك) أو <b>على الأشهر</b>. وبعد ما يكتمل، يختفي من هنا لحاله ويوقف.</p>
+  <p class="note">للمصاريف اللي تدفعها مرة وحدة وتبغى توزّعها على كم شهر، مثل حملة تسويق. تختار التوزيع: <b>نسبة من سعر كل عمل</b> (العمل الكبير يتحمل أكثر)، أو <b>على عدد الأعمال</b> (كل عمل منفذ ينخصم منه جزء، والشهور الفاضية ما تنحسب عليك) أو <b>على الأشهر</b>. وبعد ما يكتمل، يختفي من هنا لحاله ويوقف.</p>
   ${act.map(row).join('')||'<div class="empty">لا توجد مصاريف مؤقتة سارية</div>'}
-  ${ended.length?`<details><summary>منتهية (${ended.length})</summary><table class="mini">${ended.map(([f])=>`<tr><td>${esc(f.name||'')}</td><td class="n">${money(num(f.total))}</td><td>${isJobsMode(f)?'على '+fmt(num(f.jobs))+' عمل':esc(f.start)+' ← '+esc(tmpEnd(f))}</td></tr>`).join('')}</table></details>`:''}</div>`}
+  ${ended.length?`<details><summary>منتهية (${ended.length})</summary><table class="mini">${ended.map(([f])=>`<tr><td>${esc(f.name||'')}</td><td class="n">${money(num(f.total))}</td><td>${isPct(f)?fmt2(num(f.pct))+'% من كل عمل':isJobsMode(f)?'على '+fmt(num(f.jobs))+' عمل':esc(f.start)+' ← '+esc(tmpEnd(f))}</td></tr>`).join('')}</table></details>`:''}</div>`}
 function fixedView(){const fm=fixedMonthly(),s=S.settings;const tmpNow=sum(S.fixed.filter(f=>f.temp&&!isJobsMode(f)&&tmpActive(f,curYM())),tmpMonthly);
   return `<div class="kpis"><div class="kpi main"><small>المصاريف الثابتة هذا الشهر</small><div>${money(fm)}</div>${tmpNow?`<small>منها مؤقتة ${money(tmpNow)}</small>`:''}</div><div class="kpi"><small>حصة كل يوم/عامل</small><div>${money(fixedPerWD())}</div></div></div>
   <div class="card"><h3>المصاريف الثابتة الشهرية<button class="btn y" data-a="addfx">+ بند</button></h3>
@@ -854,7 +859,7 @@ app.addEventListener('click',async e=>{
   else if(a==='addrc'){S.receivers.push({id:uid(),name:''});save();render()}
   else if(a==='addfx'){S.fixed.push({id:uid(),name:'',amount:0});save();render()}
   else if(a==='tmpmode'){const f=S.fixed[+b.dataset.i];if(f){f.mode=b.dataset.v;save();render()}}
-  else if(a==='addtmp'){S.fixed.push({id:uid(),temp:true,mode:'jobs',name:'',total:'',months:3,jobs:20,start:curYM()});save();render();const el=app.querySelector(`[data-fx="${S.fixed.length-1}"][data-f="name"]`);if(el){el.scrollIntoView({block:'center'});el.focus()}}
+  else if(a==='addtmp'){S.fixed.push({id:uid(),temp:true,mode:'pct',name:'',total:'',pct:5,months:3,jobs:20,start:curYM()});save();render();const el=app.querySelector(`[data-fx="${S.fixed.length-1}"][data-f="name"]`);if(el){el.scrollIntoView({block:'center'});el.focus()}}
   else if(a==='dl'){const L=b.dataset.l,i=+b.dataset.i,it=S[L][i];if(!it)return;
     if(USED[L](it.id)){it.archived=true;save();render();toast('مستخدم في سجلات سابقة — تمت أرشفته بدل الحذف');return}
     if(!confirmTap(b))return;S[L].splice(i,1);save();render()}
